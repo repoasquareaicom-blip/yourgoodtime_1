@@ -8,7 +8,7 @@ import { saveToken, saveUser } from '../../utils/auth'
 import { dateOfBirthEligibilityError, dateYearsAgo, MIN_SIGNUP_AGE } from '../../utils/birthDetails'
 import '../../pages/LoginPage.css'
 
-const emptyOtp = ['', '', '', '', '', '']
+const emptyOtp = ['', '', '', '']
 const resendSeconds = 180
 
 function getErrorMessage(error, fallback) {
@@ -318,8 +318,8 @@ function AuthPanel({ initialMode = 'login', onAuthenticated, onClose }) {
   }
 
   const verifyModeOtp = async () => {
-    if (otpValue.length !== 6) {
-      setError('Please enter the 6 digit OTP.')
+    if (otpValue.length !== emptyOtp.length) {
+      setError('Please enter the four-digit OTP.')
       return
     }
 
@@ -464,7 +464,7 @@ function AuthPanel({ initialMode = 'login', onAuthenticated, onClose }) {
   }
 
   const handleOtpPaste = (event) => {
-    const pastedOtp = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6)
+    const pastedOtp = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, emptyOtp.length)
     if (!pastedOtp) return
 
     event.preventDefault()
@@ -488,7 +488,7 @@ function AuthPanel({ initialMode = 'login', onAuthenticated, onClose }) {
       {mode === 'register' && step === 'details' ? (
         <p className="auth-share-subtitle">We'll use these to set up your private account.</p>
       ) : (
-        <p>{step === 'otp' ? `We sent a 6 digit OTP to ${email}.` : step === 'password' ? 'Choose a secure password to continue.' : 'Access your private guidance and predictions.'}</p>
+        <p>{step === 'otp' ? `We sent a four-digit OTP to ${email}.` : step === 'password' ? 'Choose a secure password to continue.' : 'Access your private guidance and predictions.'}</p>
       )}
 
       {mode === 'register' && step === 'details' ? null : (
@@ -565,7 +565,7 @@ function AuthPanel({ initialMode = 'login', onAuthenticated, onClose }) {
 
         {step === 'otp' ? (
           <div className={`auth-otp-wrap ${otpShakeCount > 0 ? 'is-shaking' : ''}`} key={`otp-${otpShakeCount}`}>
-            <span>6 digit OTP</span>
+            <span>Four-digit OTP</span>
             <div className="auth-otp-boxes">
               {otp.map((digit, index) => (
                 <input

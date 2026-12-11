@@ -1,7 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import HomePage from './pages/HomePage'
 import IntroPage from './pages/IntroPage'
-import LanguageSelectionPage from './pages/LanguageSelectionPage'
 import SplashPage from './pages/SplashPage'
 import SettingsPage from './pages/SettingsPage'
 import VideoLibraryPage from './pages/VideoLibraryPage'
@@ -9,7 +8,11 @@ import LoginPage from './pages/LoginPage'
 import AccountPage from './pages/AccountPage'
 import AccountLoadingPage from './pages/AccountLoadingPage'
 import AdminPage from './pages/AdminPage'
+import AdminEmailPage from './pages/AdminEmailPage'
+import AdminPromotionsPage from './pages/AdminPromotionsPage'
 import AdminUserAccountPage from './pages/AdminUserAccountPage'
+import AdminPaymentTransactionsPage from './pages/AdminPaymentTransactionsPage'
+import AdminWebsiteAnalyticsPage from './pages/AdminWebsiteAnalyticsPage'
 import AdminGalleryVideoPreviewPage from './pages/AdminGalleryVideoPreviewPage'
 import AdminLoginPage from './pages/AdminLoginPage'
 import DailyPage from './pages/DailyPage'
@@ -19,6 +22,8 @@ import LegalDocumentPage from './pages/LegalDocumentPage'
 import ProtectedRoute from './components/common/ProtectedRoute'
 import AdminProtectedRoute from './components/common/AdminProtectedRoute'
 import ChatbotWidget from './components/common/ChatbotWidget'
+import Analytics from './components/common/Analytics'
+import WebsiteTraffic from './components/common/WebsiteTraffic'
 import './App.css'
 
 function App() {
@@ -31,10 +36,12 @@ function App() {
 
   return (
     <div className="app-shell">
+      <Analytics />
+      <WebsiteTraffic />
       <Routes location={backgroundLocation || location}>
         <Route path="/" element={<Navigate to="/splash" replace />} />
         <Route path="/splash" element={<SplashPage />} />
-        <Route path="/language" element={<LanguageSelectionPage />} />
+        <Route path="/language" element={<Navigate to="/intro" replace />} />
         <Route path="/intro" element={<IntroPage />} />
         <Route path="/home" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
@@ -48,6 +55,10 @@ function App() {
         <Route path="/remedy" element={<ProtectedRoute><AccountPage initialSection="remedies" /></ProtectedRoute>} />
         <Route path="/appointment" element={<ProtectedRoute><AccountPage initialSection="appointments" /></ProtectedRoute>} />
         <Route path="/admin" element={<AdminProtectedRoute><AdminPage /></AdminProtectedRoute>} />
+        <Route path="/admin/email" element={<AdminProtectedRoute><AdminEmailPage /></AdminProtectedRoute>} />
+        <Route path="/admin/promotions" element={<AdminProtectedRoute><AdminPromotionsPage /></AdminProtectedRoute>} />
+        <Route path="/admin/payment-transactions" element={<AdminProtectedRoute><AdminPaymentTransactionsPage /></AdminProtectedRoute>} />
+        <Route path="/admin/website-analytics" element={<AdminProtectedRoute><AdminWebsiteAnalyticsPage /></AdminProtectedRoute>} />
         <Route path="/admin/users/:userId/account" element={<AdminProtectedRoute><AdminUserAccountPage /></AdminProtectedRoute>} />
         <Route path="/admin/gallery-videos/:id/preview" element={<AdminProtectedRoute><AdminGalleryVideoPreviewPage /></AdminProtectedRoute>} />
         <Route path="/daily" element={<DailyPage />} />

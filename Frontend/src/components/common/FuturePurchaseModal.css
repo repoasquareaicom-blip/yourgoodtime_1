@@ -335,20 +335,31 @@
   }
 }
 
-.future-access-overlay {
-  padding: 12px;
-}
-
-.future-access-panel {
+.future-purchase-fullscreen .future-purchase-panel.future-access-panel:not(:has(.auth-card)) {
   display: grid;
-  gap: 10px;
-  padding: 16px;
+  position: relative;
+  width: min(100%, 770px);
+  gap: 1rem;
+  padding: 1.65rem clamp(1rem, 4vw, 2rem);
+  background: #fffcf5;
+  text-align: left;
 }
 
-.future-access-panel > h2 {
+.future-purchase-fullscreen .future-purchase-panel.future-access-panel:not(:has(.auth-card)) > .future-payment-close {
+  position: absolute;
+  top: 0.9rem;
+  right: clamp(1rem, 4vw, 1.5rem);
+  display: grid;
+  place-items: center;
+  color: #5c3918;
+  font: 400 1.45rem/1 system-ui, sans-serif;
+}
+
+.future-purchase-panel.future-access-panel > h2 {
   margin: 0;
-  font-size: 1.2rem;
-  line-height: 1.25;
+  padding-inline-end: 3rem;
+  font-size: clamp(1.3rem, 4vw, 1.8rem);
+  line-height: 1.2;
 }
 
 .future-access-panel > p {
@@ -356,58 +367,126 @@
   font-size: 0.875rem;
 }
 
+.future-access-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.future-access-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
+  min-width: 0;
+  border: 1px solid #eadcc6;
+  border-radius: 16px;
+  padding: 1rem;
+  background: #fff;
+}
+
+.future-access-card--offer {
+  border-color: #ebca95;
+  background: #fff3dc;
+}
+
+.future-access-card h3 {
+  margin: 0;
+  color: #38240d;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.future-access-card p {
+  margin: 0;
+  color: #795326;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
 .future-purchased-list {
   display: grid;
-  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .future-purchased-block,
-.future-next-period {
+.future-offer-price {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 4px 12px;
-  border-radius: 10px;
-  padding: 7px 10px;
+  gap: 0.2rem 0.75rem;
+  padding-block: 0.4rem;
   font-size: 0.875rem;
   line-height: 1.3;
 }
 
-.future-purchased-block {
-  background: rgba(255, 255, 255, 0.55);
+.future-purchased-block + .future-purchased-block {
+  border-top: 1px solid #f0e6d8;
 }
 
-.future-next-period {
-  background: rgba(255, 178, 42, 0.14);
+.future-offer-years {
+  font-size: clamp(1.35rem, 5vw, 2rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
 }
 
-.future-next-period > div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.future-offer-price {
+  border-top: 1px solid #efd7ad;
 }
 
 .future-purchased-block span,
-.future-next-period span {
-  color: #7b4b0d;
+.future-offer-price span {
+  color: #795326;
   font-size: 0.78rem;
 }
 
-.future-access-panel .future-purchase-actions {
-  flex-flow: row wrap;
-  gap: 6px;
-  margin: 0;
+.future-access-card .future-access-button {
+  width: 100%;
+  min-height: 44px;
+  margin-top: auto;
+  border: 1px solid #a45b1d;
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+  background: #fff;
+  color: #783a10;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.future-access-panel .future-purchase-actions button {
-  width: auto;
-  padding: 6px 10px;
-  font-size: 0.8125rem;
+.future-access-card .future-access-button:hover {
+  background: #fff6e8;
+}
+
+.future-access-card .future-access-button.is-primary {
+  border-color: #913b08;
+  background: #913b08;
+  color: #fff;
+}
+
+.future-access-card .future-access-button.is-primary:hover {
+  background: #783008;
+}
+
+.future-access-card .future-access-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.future-access-panel button:focus-visible {
+  outline: 2px solid #91460f;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .future-access-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .future-purchase-overlay.future-purchase-fullscreen,
 .future-payment-dialog {

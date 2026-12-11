@@ -1,4 +1,5 @@
 import PredictionQrPayment from '../components/common/PredictionQrPayment'
+import { trackEvent } from '../utils/analytics'
 import { predictionPaymentText as t } from '../data/predictionPaymentCopy'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -27,13 +28,14 @@ import {
   fetchFutureQrPaymentStatus,
   loadRazorpayScript,
   verifyRazorpayPayment,
+  openRazorpayCheckout,
 } from '../services/paymentService'
 import { getUser, isLoggedIn, removeToken, removeUser, saveToken, saveUser } from '../utils/auth'
 import { from24HourTime } from '../utils/birthDetails'
 import templeImage from '../assets/temple-transparent.png'
 import './PastPredictionPage.css'
 
-const emptyOtp = ['', '', '', '', '', '']
+const emptyOtp = ['', '', '', '']
 const resendSeconds = 180
 const otpSentDelay = 520
 const otpVerifiedDelay = 720
@@ -155,6 +157,7 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
   const submissionInFlightRef = useRef(false)
   const flowTimerRef = useRef(null)
   const predictionTimersRef = useRef([])
+  const predictionStartTracked = useRef(false)
   const isModal = forceModal || Boolean(location.state?.backgroundLocation)
   const normalizedPredictionIntent = predictionIntent === 'future' ? 'future' : 'past'
   const isFutureIntent = normalizedPredictionIntent === 'future'
@@ -495,7 +498,12 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
     await sendPastPredictionOtp()
   }
 
+  const trackPredictionStart = () => {
+    if (!predictionStartTracked.current && trackEvent('prediction_started')) predictionStartTracked.current = true
+  }
+
   const handleBirthSubmit = async (event) => {
+    trackPredictionStart()
     event.preventDefault()
 
     if (isSubmittingPrediction || isAuthLoading || submissionInFlightRef.current) return
@@ -570,8 +578,8 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
 
     if (isVerifyingOtp || isSubmittingPrediction || submissionInFlightRef.current) return
 
-    if (otpValue.length !== 6) {
-      setError('Please enter the 6 digit OTP.')
+    if (otpValue.length !== emptyOtp.length) {
+      setError('Please enter the four-digit OTP.')
       return
     }
 
@@ -632,6 +640,8 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
         setAuthFlowStage('otpSent')
         return
       }
+
+      trackEvent('prediction_submitted')
 
       setAuthFlowStage('otpVerified')
       setMessage(response?.message || 'Registration completed successfully.')
@@ -836,6 +846,7 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
       ])
 
       if (result?.request_uuid && result?.prediction_request_id) {
+        trackEvent('prediction_submitted')
         savePredictionRequest(result.request_uuid, result.prediction_request_id, 'ready')
         clearPendingPredictionAction()
       }
@@ -981,6 +992,7 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
   }
 
   const handleStartNewPrediction = () => {
+    predictionStartTracked.current = false
     resetPredictionFlowState({ clearIdentity: true })
     window.setTimeout(() => emailInputRef.current?.focus(), 80)
   }
@@ -1120,8 +1132,7 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
         },
       }
 
-      const razorpay = new window.Razorpay(options)
-      razorpay.open()
+      openRazorpayCheckout(options)
       setCheckoutStatus('checkoutOpen')
     } catch {
       setCheckoutStatus('failed')
@@ -1197,7 +1208,7 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
   }
 
   const handleOtpPaste = (event) => {
-    const pastedOtp = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6)
+    const pastedOtp = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, emptyOtp.length)
 
     if (!pastedOtp) return
 
@@ -1404,6 +1415,7 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
                 compactLabels={isCompactForm}
                 onSubmit={handleBirthSubmit}
                 onFieldChange={(field, value) => {
+                  trackPredictionStart()
                   if (field === 'fullName') {
                     setFullName(toTitleCase(value))
                     setFieldErrors((current) => ({ ...current, full_name: undefined }))
@@ -1426,7 +1438,10 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
                   }
                   setError('')
                 }}
-                onPlaceChange={handlePlaceChange}
+                onPlaceChange={(value) => {
+                  trackPredictionStart()
+                  handlePlaceChange(value)
+                }}
                 onPlaceSelect={handlePlaceSelect}
               >
                 {isExistingEmailError ? (
@@ -1449,7 +1464,7 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
                   ? 'OTP verified successfully'
                   : authFlowStage === 'passwordSetup'
                     ? 'Set a password to create your account and continue your prediction.'
-                  : `We sent a 6 digit OTP to ${email}.`}
+                  : `We sent a four-digit OTP to ${email}.`}
             </p>
             {renderAuthStatusVisual()}
 
@@ -1618,7 +1633,10 @@ function PastPredictionPage({ forceModal = false, onClose, predictionIntent = 'p
             {checkoutError ? <p className="post-reading-error">{checkoutError}</p> : null}
             <div className="post-reading-actions">
               <button type="button" onClick={handleClose}>Not Now</button>
-              <button type="button" disabled={checkoutStatus === 'loading' || !futureAccess?.product} onClick={() => setPostReadingStage('checkout')}>
+              <button type="button" disabled={checkoutStatus === 'loading' || !futureAccess?.product} onClick={() => {
+                trackEvent('unlock_future_clicked')
+                setPostReadingStage('checkout')
+              }}>
                 Unlock Future
               </button>
             </div>

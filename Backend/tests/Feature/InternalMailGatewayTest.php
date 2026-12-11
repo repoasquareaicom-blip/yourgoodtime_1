@@ -81,7 +81,7 @@ class InternalMailGatewayTest extends TestCase
 
         $response = $this->postJson('/api/internal/mail/send-otp', $this->payload([
             'email' => 'person@example.com',
-            'otp' => '123456',
+            'otp' => '0123',
             'purpose' => 'login',
         ]), $this->headers());
 
@@ -91,14 +91,14 @@ class InternalMailGatewayTest extends TestCase
                 'success' => true,
                 'message' => 'OTP email sent successfully.',
             ])
-            ->assertDontSee('123456')
+            ->assertDontSee('0123')
             ->assertDontSee('smtp');
 
         Mail::assertSent(OtpMail::class, 1);
         Mail::assertSent(OtpMail::class, function (OtpMail $mail): bool {
             return $mail->hasTo('person@example.com')
                 && $mail->mailer !== 'zeptomail'
-                && $mail->otp === '123456'
+                && $mail->otp === '0123'
                 && $mail->purpose === 'login'
                 && $mail->expiresMinutes === 5;
         });
@@ -179,7 +179,7 @@ class InternalMailGatewayTest extends TestCase
 
         $this->postJson('/api/internal/mail/send-otp', $this->payload([
             'email' => 'verify@example.com',
-            'otp' => '654321',
+            'otp' => '4321',
             'purpose' => 'password_reset',
         ]), $this->headers())->assertOk();
 
@@ -197,12 +197,12 @@ class InternalMailGatewayTest extends TestCase
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $this->postJson('/api/internal/mail/send-otp', $this->payload([
-                'otp' => (string) (111111 + $attempt),
+                'otp' => (string) (1111 + $attempt),
             ]), $this->headers())->assertOk();
         }
 
         $this->postJson('/api/internal/mail/send-otp', $this->payload([
-            'otp' => '222222',
+            'otp' => '2222',
         ]), $this->headers())->assertTooManyRequests();
     }
 
@@ -222,7 +222,7 @@ class InternalMailGatewayTest extends TestCase
     {
         return array_merge([
             'email' => 'test@example.com',
-            'otp' => '123456',
+            'otp' => '0123',
             'expires_minutes' => 5,
             'purpose' => 'login',
         ], $overrides);

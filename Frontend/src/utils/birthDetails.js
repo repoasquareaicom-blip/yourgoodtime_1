@@ -1,6 +1,15 @@
 export const MIN_SIGNUP_AGE = 16
 export const SIGNUP_AGE_ERROR = 'You must be 16 years or older to create an account.'
 export const INVALID_DOB_ERROR = 'Enter a valid date of birth.'
+const shortMonth = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' })
+
+export function formatCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '—'
+  const date = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return '—'
+  const [year, , day] = value.split('-')
+  return `${day}-${shortMonth.format(date)}-${year}`
+}
 
 export function formatLocalDate(date) {
   const year = date.getFullYear()

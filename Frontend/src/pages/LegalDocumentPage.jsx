@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { AnalyticsSettingsLink } from '../components/common/Analytics'
 import AppFooter from '../components/common/AppFooter'
 import HeaderAuthActions from '../components/common/HeaderAuthActions'
 import PrimaryNav from '../components/common/PrimaryNav'
@@ -152,6 +153,22 @@ const legalDocuments = {
       'By using this site you consent to the collection and use of this information by us for the reasons outlined above.',
     ],
     sections: [
+      {
+        heading: 'Anonymous Website Analytics',
+        paragraphs: [
+          'We count page views on public Your Good Time pages to understand which pages people use and when. This applies whether or not you sign in. We keep hourly totals in India Standard Time by calendar date, predefined page name and broad device category (mobile, desktop, tablet or unknown). Repeat views and refreshes can increase the count.',
+          'This measurement uses no cookies or browser storage. The analytics records contain no IP addresses, raw browser user-agent strings, visitor or session identifiers, account details, URL query parameters or individual video identifiers. We use the browser type sent with the request to classify the device and screen out known bots, then discard it from the analytics process. Separate hosting or security logs may retain request information.',
+          'These aggregate counts operate separately from the optional Google Analytics described below.',
+        ],
+      },
+      {
+        heading: 'Google Analytics and your choices',
+        paragraphs: [
+          'Google Analytics is off until you select Allow analytics. If you opt in, Google Analytics uses cookies and a random browser identifier to measure visits and feature usage. Verified purchase measurements include the amount, currency and an internal transaction identifier.',
+          'Open Analytics preferences in Settings to choose Allow analytics or Decline analytics. We save your choice in this browser. Choosing Decline analytics turns off future tracking, and you can continue using our services with either choice.',
+        ],
+        analyticsPreferences: true,
+      },
       {
         heading: 'Choice to Opt Out of Mailing Lists',
         paragraphs: [
@@ -337,6 +354,7 @@ function LegalDocumentPage({ type }) {
               {section.closing?.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
+              {section.analyticsPreferences ? <AnalyticsSettingsLink /> : null}
             </section>
           ))}
 

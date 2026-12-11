@@ -1,4 +1,5 @@
 import api from './api'
+import { analyticsPaymentOptions, trackEvent } from '../utils/analytics'
 
 export async function fetchTempleRemedyConfig() {
   const response = await api.get('/temple-remedies/config')
@@ -7,7 +8,9 @@ export async function fetchTempleRemedyConfig() {
 }
 
 export async function submitTempleRemedy(payload) {
-  const response = await api.post('/temple-remedies', payload)
+  const hasProof = payload instanceof FormData && payload.has('payment_screenshot')
+  const response = await api.post('/temple-remedies', payload, hasProof ? analyticsPaymentOptions() : undefined)
+  if (hasProof && response.status === 201 && response.data?.success) trackEvent('payment_verification_submitted')
 
   return response.data
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { fetchAppointmentConfig, submitAppointmentRequest, uploadAppointmentManualPayment } from '../../services/appointmentService'
-import { createAppointmentOrder, loadRazorpayScript, verifyRazorpayPayment } from '../../services/paymentService'
+import { createAppointmentOrder, loadRazorpayScript, openRazorpayCheckout, verifyRazorpayPayment } from '../../services/paymentService'
 import { isLoggedIn } from '../../utils/auth'
+import { trackEvent } from '../../utils/analytics'
 import './TalkToAstrologerModal.css'
 
 const appointmentTimezone = 'Asia/Kolkata'
@@ -219,7 +220,7 @@ function TalkToAstrologerModal({ open, onClose, onRequireLogin, onSubmitted }) {
           return
         }
 
-        const razorpay = new window.Razorpay({
+        openRazorpayCheckout({
           key: checkout.razorpay_key_id,
           amount: checkout.appointment.amount_minor,
           currency: checkout.appointment.currency,
@@ -257,7 +258,6 @@ function TalkToAstrologerModal({ open, onClose, onRequireLogin, onSubmitted }) {
           },
         })
 
-        razorpay.open()
         setStatus('Complete the payment in the secure checkout.')
         return
       }
@@ -439,7 +439,7 @@ function TalkToAstrologerModal({ open, onClose, onRequireLogin, onSubmitted }) {
                   <div className="talk-qr-payment">
                     <div className="talk-qr-box">
                       <span>Scan this QR code to pay</span>
-                      {selectedPaymentMethod?.qr_image_url ? <img src={selectedPaymentMethod.qr_image_url} alt="GPay QR code" /> : <strong>No QR code is available right now.</strong>}
+                      {selectedPaymentMethod?.qr_image_url ? <img src={selectedPaymentMethod.qr_image_url} alt="GPay QR code" onLoad={() => trackEvent('payment_qr_viewed')} /> : <strong>No QR code is available right now.</strong>}
                     </div>
                     <div className="talk-manual-proof-grid">
                       <label>

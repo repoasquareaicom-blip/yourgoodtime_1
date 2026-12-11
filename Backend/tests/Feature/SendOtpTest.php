@@ -397,7 +397,7 @@ class SendOtpTest extends TestCase
             $authorization = $request->header('Authorization')[0] ?? '';
             $html = (string) ($payload['htmlbody'] ?? '');
             $text = (string) ($payload['textbody'] ?? '');
-            preg_match('/OTP:\s*(\d{6})/', $text, $matches);
+            preg_match('/OTP:\s*(\d{4})(?!\d)/', $text, $matches);
             $otp = $matches[1] ?? null;
 
             return $request->url() === 'https://api.zeptomail.in/v1.1/email'

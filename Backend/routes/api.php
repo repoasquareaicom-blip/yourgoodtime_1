@@ -1,14 +1,19 @@
 <?php
 use App\Http\Controllers\AdminContactQueryController;
+use App\Http\Controllers\AdminCustomerEmailController;
+use App\Http\Controllers\AdminPromotionsController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\ContactQueryController;
 use App\Http\Controllers\AdminChatbotController;
 use App\Http\Controllers\AstrologyController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminStatisticsController;
+use App\Http\Controllers\AdminWebsiteTrafficController;
 use App\Http\Controllers\AdminAppointmentController;
 use App\Http\Controllers\AdminAuthController;
 use App\Http\Controllers\AstrologerAppointmentController;
 use App\Http\Controllers\AdminPaymentMethodSettingController;
+use App\Http\Controllers\AdminPaymentTransactionController;
 use App\Http\Controllers\AdminGalleryVideoController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\FutureAccessController;
@@ -22,11 +27,14 @@ use App\Http\Controllers\PredictionController;
 use App\Http\Controllers\PredictionProductController;
 use App\Http\Controllers\ProtectedVideoController;
 use App\Http\Controllers\TempleRemedyController;
+use App\Http\Controllers\WebsiteTrafficController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AdminPredictionExcelValidationController;
 use App\Http\Controllers\AshtakavargaResearchController;
 
 Route::post('/contact-queries', [ContactQueryController::class, 'store'])->middleware('throttle:8,1');
+Route::post('/analytics/withdraw', [\App\Http\Controllers\AnalyticsController::class, 'withdraw'])->middleware('throttle:30,1,analytics-withdraw');
+Route::post('/website-traffic/page-view', [WebsiteTrafficController::class, 'store']);
 
 Route::get('/health', function () {
     return response()->json([
@@ -59,41 +67,63 @@ Route::get('/astrologer-appointments/config', [AstrologerAppointmentController::
 Route::get('/temple-remedies/config', [TempleRemedyController::class, 'config']);
 Route::get('/predictions/future-access', [FutureAccessController::class, 'show'])->middleware('auth:sanctum');
 Route::get('/astrologer-appointments', [AstrologerAppointmentController::class, 'index'])->middleware('auth:sanctum');
-Route::post('/astrologer-appointments', [AstrologerAppointmentController::class, 'store'])->middleware('auth:sanctum');
-Route::post('/astrologer-appointments/{appointment}/manual-payment', [AstrologerAppointmentController::class, 'uploadManualPayment'])->middleware('auth:sanctum');
+Route::post('/astrologer-appointments', [AstrologerAppointmentController::class, 'store'])->middleware(['auth:sanctum', 'analytics.purchase:appointment-qr']);
+Route::post('/astrologer-appointments/{appointment}/manual-payment', [AstrologerAppointmentController::class, 'uploadManualPayment'])->middleware(['auth:sanctum', 'analytics.purchase:appointment-qr']);
 Route::post('/astrologer-appointments/{appointment}/cancel', [AstrologerAppointmentController::class, 'cancel'])->middleware('auth:sanctum');
-Route::post('/payments/future-prediction/order', [PaymentController::class, 'createFutureOrder'])->middleware('auth:sanctum');
+Route::post('/payments/future-prediction/order', [PaymentController::class, 'createFutureOrder'])->middleware(['auth:sanctum', 'analytics.purchase:gateway,transaction_id']);
 Route::get('/payments/future-prediction/manual-qr/status', [FutureVideoManualPaymentController::class, 'status'])->middleware('auth:sanctum');
-Route::post('/payments/future-prediction/manual-qr/begin', [FutureVideoManualPaymentController::class, 'begin'])->middleware('auth:sanctum');
-Route::post('/payments/future-prediction/manual-qr', [FutureVideoManualPaymentController::class, 'store'])->middleware('auth:sanctum');
-Route::post('/payments/temple-remedy/order', [PaymentController::class, 'createTempleRemedyOrder'])->middleware('auth:sanctum');
-Route::post('/payments/astrologer-appointment/order', [PaymentController::class, 'createAppointmentOrder'])->middleware('auth:sanctum');
+Route::post('/payments/future-prediction/manual-qr/begin', [FutureVideoManualPaymentController::class, 'begin'])->middleware(['auth:sanctum', 'analytics.purchase:future-qr']);
+Route::post('/payments/future-prediction/manual-qr', [FutureVideoManualPaymentController::class, 'store'])->middleware(['auth:sanctum', 'analytics.purchase:future-qr']);
+Route::post('/payments/temple-remedy/order', [PaymentController::class, 'createTempleRemedyOrder'])->middleware(['auth:sanctum', 'analytics.purchase:gateway,transaction_id']);
+Route::post('/payments/astrologer-appointment/order', [PaymentController::class, 'createAppointmentOrder'])->middleware(['auth:sanctum', 'analytics.purchase:gateway,transaction_id']);
 Route::post('/payments/razorpay/verify', [PaymentController::class, 'verify'])->middleware('auth:sanctum');
+Route::post('/payments/razorpay/checkout-activity', [PaymentController::class, 'checkoutActivity'])->middleware('auth:sanctum');
 Route::post('/webhooks/razorpay', [PaymentController::class, 'webhook']);
 Route::post('/auth/send-otp', [AuthController::class, 'sendOtp']);
 Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/validate-otp', [AuthController::class, 'validateOtp']);
-Route::post('/auth/verify-otp', [AuthController::class, 'verifyOtp']);
+Route::post('/auth/validate-otp', [AuthController::class, 'validateOtp'])->middleware('throttle:user-otp-verify');
+Route::post('/auth/verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:user-otp-verify');
 Route::get('/auth/me', [AuthController::class, 'me'])->middleware('auth:sanctum');
 Route::get('/auth/profile', [AuthController::class, 'profile'])->middleware('auth:sanctum');
 Route::put('/auth/profile', [AuthController::class, 'updateProfile'])->middleware('auth:sanctum');
 Route::post('/auth/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 Route::get('/my-account/predictions', [MyAccountPredictionController::class, 'index'])->middleware('auth:sanctum');
 Route::get('/temple-remedies', [TempleRemedyController::class, 'index'])->middleware('auth:sanctum');
-Route::post('/temple-remedies', [TempleRemedyController::class, 'store'])->middleware('auth:sanctum');
+Route::post('/temple-remedies', [TempleRemedyController::class, 'store'])->middleware(['auth:sanctum', 'analytics.purchase:remedy-qr']);
 Route::post('/temple-remedies/{templeRemedy}/cancel-payment', [TempleRemedyController::class, 'cancelPayment'])->middleware('auth:sanctum');
 Route::get('/temple-remedies/{templeRemedy}/file', [TempleRemedyController::class, 'file'])->middleware('auth:sanctum');
 Route::post('/temple-remedies/{templeRemedy}/feedback', [TempleRemedyController::class, 'feedback'])->middleware('auth:sanctum');
 
 Route::prefix('admin')
     ->group(function (): void {
-        Route::post('/auth/login', [AdminAuthController::class, 'login']);
+        Route::post('/auth/send-otp', [AdminAuthController::class, 'sendOtp'])->middleware('throttle:admin-otp-send');
+        Route::post('/auth/verify-otp', [AdminAuthController::class, 'verifyOtp'])->middleware('throttle:admin-otp-verify');
+        Route::post('/auth/set-pin', [AdminAuthController::class, 'setPin'])->middleware('throttle:admin-pin-setup');
+        Route::post('/auth/login', [AdminAuthController::class, 'login'])->middleware('throttle:20,1,admin-pin-login');
+
+        Route::get('/payment-transactions/{transaction}/refresh-status', [AdminPaymentTransactionController::class, 'refreshPaymentStatus'])
+            ->whereNumber('transaction')->middleware(['auth:sanctum-read-only', 'admin']);
 
         Route::middleware(['auth:sanctum', 'admin'])->group(function (): void {
             Route::get('/auth/me', [AdminAuthController::class, 'me']);
             Route::post('/auth/logout', [AdminAuthController::class, 'logout']);
             Route::get('/overview', [AdminDashboardController::class, 'overview']);
+            Route::get('/statistics', [AdminStatisticsController::class, 'index']);
+            Route::get('/website-traffic', [AdminWebsiteTrafficController::class, 'index']);
             Route::get('/users', [AdminDashboardController::class, 'users']);
+            Route::get('/users/recent', [AdminStatisticsController::class, 'recentUsers']);
+            Route::get('/promotions/birthdays', [AdminPromotionsController::class, 'birthdays']);
+            Route::get('/users/{user}/email', [AdminCustomerEmailController::class, 'options']);
+            Route::post('/users/{user}/email', [AdminCustomerEmailController::class, 'send'])->middleware('throttle:15,1,admin-customer-email');
+            Route::get('/customer-email/options', [AdminCustomerEmailController::class, 'options']);
+            Route::post('/customer-email/send', [AdminCustomerEmailController::class, 'sendExternal'])->middleware('throttle:15,1,admin-customer-email');
+            Route::get('/customer-email/sent', [AdminCustomerEmailController::class, 'history']);
+            Route::get('/customer-email/sent/{messageId}', [AdminCustomerEmailController::class, 'show'])->whereNumber('messageId');
+            Route::post('/customer-email-templates', [AdminCustomerEmailController::class, 'storeTemplate']);
+            Route::put('/customer-email-templates/{templateId}', [AdminCustomerEmailController::class, 'updateTemplate'])->whereNumber('templateId');
+            Route::get('/payment-transactions', [AdminPaymentTransactionController::class, 'index']);
+            Route::get('/payment-transactions/recent', [AdminPaymentTransactionController::class, 'recent']);
+            Route::get('/payment-transactions/{transaction}', [AdminPaymentTransactionController::class, 'show'])->whereNumber('transaction');
             Route::get('/users/{user}/account', [MyAccountPredictionController::class, 'adminShow']);
             Route::get('/users/{user}/account/prediction', [MyAccountPredictionController::class, 'adminPrediction']);
             Route::post('/users/{user}/account/playback-url', [MyAccountPredictionController::class, 'adminPlaybackUrl']);
@@ -108,6 +138,7 @@ Route::prefix('admin')
             Route::post('/manual-prediction-requests', [FutureVideoManualPaymentController::class, 'adminCreate']);
             Route::get('/prediction-requests/{predictionRequest}', [AdminDashboardController::class, 'predictionRequest']);
             Route::get('/prediction-requests/{predictionRequest}/details', [AdminDashboardController::class, 'predictionRequestDetails']);
+            Route::post('/prediction-requests/{predictionRequest}/playback-url', [ProtectedVideoController::class, 'adminRequestPlaybackUrl']);
             Route::get('/prediction-requests/{predictionRequest}/inspect', [AdminDashboardController::class, 'inspectPredictionRequest']);
             Route::post('/prediction-requests/{predictionRequest}/regenerate-past', [AdminDashboardController::class, 'regeneratePastPrediction']);
             Route::get('/prediction-regeneration-settings', [AdminDashboardController::class, 'predictionRegenerationSettings']);

@@ -6,10 +6,97 @@ export async function fetchAdminOverview() {
   return response.data?.data
 }
 
+export async function fetchAdminStatistics(params, signal) {
+  const response = await adminApi.get('/admin/statistics', { params, signal })
+  return response.data.data
+}
+
+export async function fetchAdminWebsiteTraffic(params, signal) {
+  const response = await adminApi.get('/admin/website-traffic', { params, signal })
+  return response.data.data
+}
+
+export async function fetchRecentAdminPayments(limit, signal) {
+  const response = await adminApi.get('/admin/payment-transactions/recent', { params: { limit }, signal })
+  return response.data.data
+}
+
+export const adminEmailCohorts = {
+  unsent: 'All with email unsent',
+  today: 'Registered today',
+  'today-unsent': 'Registered today · Email unsent',
+  'today-sent': 'Registered today · Email sent',
+  'birthdays-today': 'Birthdays today',
+  'birthdays-tomorrow': 'Birthdays tomorrow',
+}
+
+export async function fetchAdminEmailRecipients({ cohort, page, summary }, signal) {
+  if (cohort === 'birthdays-today' || cohort === 'birthdays-tomorrow') {
+    return fetchAdminPromotionBirthdays({ range: cohort === 'birthdays-today' ? 'today' : 'tomorrow', page }, signal)
+  }
+  const response = await adminApi.get('/admin/users/recent', { params: { cohort, page, summary }, signal })
+  return response.data
+}
+
 export async function fetchAdminUsers() {
   const response = await adminApi.get('/admin/users')
 
   return response.data?.data || []
+}
+
+export async function fetchAdminPromotionBirthdays(params, signal) {
+  const response = await adminApi.get('/admin/promotions/birthdays', { params, signal })
+  return response.data
+}
+
+export async function fetchAdminCustomerEmailOptions(userId, signal) {
+  const path = userId ? `/admin/users/${userId}/email` : '/admin/customer-email/options'
+  const response = await adminApi.get(path, { signal })
+  return response.data.data
+}
+
+export async function sendAdminCustomerEmail(userId, draft) {
+  const path = userId ? `/admin/users/${userId}/email` : '/admin/customer-email/send'
+  const response = await adminApi.post(path, draft)
+  return response.data
+}
+
+export async function fetchAdminSentEmails(params, signal) {
+  const response = await adminApi.get('/admin/customer-email/sent', { params, signal })
+  return response.data
+}
+
+export async function fetchAdminSentEmail(id, signal) {
+  const response = await adminApi.get(`/admin/customer-email/sent/${id}`, { signal })
+  return response.data.data
+}
+
+export async function createAdminCustomerEmailTemplate(draft) {
+  const response = await adminApi.post('/admin/customer-email-templates', draft)
+  return response.data.data
+}
+
+export async function updateAdminCustomerEmailTemplate(id, draft) {
+  const response = await adminApi.put(`/admin/customer-email-templates/${id}`, draft)
+  return response.data.data
+}
+
+export async function fetchAdminPaymentTransactions(params, signal) {
+  const response = await adminApi.get('/admin/payment-transactions', { params, signal })
+
+  return response.data
+}
+
+export async function fetchAdminPaymentTransaction(id, signal) {
+  const response = await adminApi.get(`/admin/payment-transactions/${id}`, { signal })
+
+  return response.data.data
+}
+
+export async function refreshAdminPaymentStatus(id, signal) {
+  const response = await adminApi.get(`/admin/payment-transactions/${id}/refresh-status`, { signal })
+
+  return response.data.data
 }
 
 export async function fetchAdminUserAccount(userId, signal) {
@@ -113,6 +200,19 @@ export async function fetchAdminPredictionRequestDetails(requestId, params = {})
   return response.data?.data
 }
 
+export async function fetchAdminRequestPlaybackUrl(requestId, {
+  predictionType, predictionResultId, videoId, language, signal,
+}) {
+  const response = await adminApi.post(`/admin/prediction-requests/${requestId}/playback-url`, {
+    prediction_type: predictionType,
+    prediction_result_id: predictionResultId,
+    video_id: videoId,
+    language,
+  }, { signal })
+
+  return { ...response.data.data, status: response.status }
+}
+
 export async function inspectAdminPredictionRequest(requestId, params = {}) {
   const response = await adminApi.get(`/admin/prediction-requests/${requestId}/inspect`, {
     params,
@@ -154,14 +254,15 @@ export async function fetchAdminFeedback() {
   }
 }
 
-export async function fetchAdminTempleRemedies(group = 'payment_pending') {
+export async function fetchAdminTempleRemedies(group = 'all', page = 1) {
   const response = await adminApi.get('/admin/temple-remedies', {
-    params: { group },
+    params: { group, page },
   })
 
   return {
     data: response.data?.data || [],
-    counts: response.data?.counts || { payment_pending: 0, payment_received: 0, completed: 0 },
+    counts: response.data?.counts || {},
+    pagination: response.data?.pagination || { page: 1, last_page: 1 },
   }
 }
 
@@ -465,8 +566,24 @@ export async function clearAdminChatbotOpenAiCache() {
   return response.data
 }
 
-export async function loginAdmin(payload) {
-  const response = await adminApi.post('/admin/auth/login', payload)
+export async function sendAdminOtp(email) {
+  const response = await adminApi.post('/admin/auth/send-otp', { email })
+
+  return response.data
+}
+
+export async function verifyAdminOtp(email, otp) {
+  const response = await adminApi.post('/admin/auth/verify-otp', { email, otp })
+
+  return response.data
+}
+
+export async function setAdminPin(email, setupToken, pin) {
+  await adminApi.post('/admin/auth/set-pin', { email, setup_token: setupToken, pin }, { withCredentials: true })
+}
+
+export async function loginAdmin(pin) {
+  const response = await adminApi.post('/admin/auth/login', { pin }, { withCredentials: true })
 
   return response.data
 }

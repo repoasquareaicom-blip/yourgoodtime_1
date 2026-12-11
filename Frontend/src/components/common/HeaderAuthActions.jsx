@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AuthenticationLoader from './AuthenticationLoader'
 import {
   getLanguageByCode,
@@ -21,7 +21,7 @@ const menuItems = [
   { label: 'Profile', path: '/profile' },
 ]
 
-function HeaderAuthActions({ redirectTo = '/account' }) {
+function HeaderAuthActions({ redirectTo = '/account', showCreateAccount = false }) {
   const navigate = useNavigate()
   const location = useLocation()
   const menuRef = useRef(null)
@@ -375,8 +375,17 @@ function HeaderAuthActions({ redirectTo = '/account' }) {
 
   if (!loggedIn) {
     return (
-      <div className="home-hero-auth-actions" aria-label="Language and account actions">
+      <div className={`home-hero-auth-actions${showCreateAccount ? ' has-registration' : ''}`} aria-label="Language and account actions">
         {languageSelectorMarkup}
+        {showCreateAccount ? (
+          <Link
+            className="home-hero-login home-hero-create-account"
+            to={`/login?mode=register&redirect=${encodeURIComponent(redirectTo)}`}
+            state={{ backgroundLocation: location }}
+          >
+            Create account
+          </Link>
+        ) : null}
         <button
           type="button"
           className={`home-hero-login${isMobileMenu ? ' is-icon' : ''}`}

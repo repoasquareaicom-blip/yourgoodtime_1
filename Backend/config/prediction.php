@@ -121,6 +121,7 @@ return [
         ],
 
         'nakshatras' => [
+            'revati' => 'Revathi',
             'ashwini' => 'Aswini',
             'kritika' => 'Krittika',
             'swati' => 'Swathi',
@@ -140,6 +141,7 @@ return [
             'purvashada' => 'Purva Shadha',
             'poorvashada' => 'Purva Shadha',
             'uttara ashadha' => 'Uttarashada',
+            'uttra shadha' => 'Uttarashada',
             'uttarashada' => 'Uttarashada',
             'purva bhadrapada' => 'Poorvabhadrapada',
             'purva bhadrapad' => 'Poorvabhadrapada',

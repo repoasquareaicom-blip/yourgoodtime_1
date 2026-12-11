@@ -12,6 +12,7 @@ use App\Models\AppointmentPaymentMethod;
 use App\Models\User;
 use App\Services\FuturePredictionAccessService;
 use App\Services\AstrologerAppointmentService;
+use App\Services\Prediction\IdentityVideoRecoveryService;
 use App\Services\Prediction\PredictionTimelineSummaryService;
 use App\Services\ProtectedVideoService;
 use Carbon\CarbonImmutable;
@@ -64,13 +65,17 @@ class MyAccountPredictionController extends Controller
         return response()->json(['success' => true, 'data' => $data])->header('Cache-Control', 'no-store');
     }
 
-    public function adminPrediction(Request $request, User $user): JsonResponse
+    public function adminPrediction(Request $request, User $user, IdentityVideoRecoveryService $identityVideoRecovery): JsonResponse
     {
         $validated = $request->validate([
             'type' => ['required', 'in:past,future'],
             'entitlement_id' => ['required_if:type,future', 'integer'],
         ]);
         $result = $this->previewPrediction($user, $validated['type'], $validated['entitlement_id'] ?? null);
+
+        if ($validated['type'] === 'past' && ! filled(data_get($result->result_payload, 'identity_video.video_id'))) {
+            $result = $identityVideoRecovery->ensureIdentityVideo($result);
+        }
 
         return response()->json(['success' => true, 'data' => [
             'result_id' => $result->id,

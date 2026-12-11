@@ -22,6 +22,9 @@ class AdminUser extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'pin_hash',
+        'pin_browser_token_hash',
+        'pin_setup_token_hash',
     ];
 
     protected function casts(): array
@@ -31,6 +34,8 @@ class AdminUser extends Authenticatable
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
             'password' => 'hashed',
+            'pin_failed_attempts' => 'integer',
+            'pin_setup_expires_at' => 'datetime',
         ];
     }
 }

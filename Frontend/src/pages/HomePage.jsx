@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { AnalyticsSettingsLink } from '../components/common/Analytics'
 import HeaderAuthActions from '../components/common/HeaderAuthActions'
 import PrimaryNav from '../components/common/PrimaryNav'
 import TempleRemedyModal from '../components/common/TempleRemedyModal'
@@ -231,7 +232,7 @@ function HomePage() {
             </div>
           </div>
 
-          <HeaderAuthActions />
+          <HeaderAuthActions showCreateAccount />
         </header>
 
         <div className="home-hero-title">
@@ -569,6 +570,7 @@ function HomePage() {
             <button type="button" onClick={() => { navigate('/terms-and-conditions'); scrollPageToTop() }}>Terms & Conditions</button>
             <button type="button" onClick={() => { navigate('/disclaimer'); scrollPageToTop() }}>Disclaimer</button>
             <button type="button" onClick={() => { navigate('/refund-policy'); scrollPageToTop() }}>Refund & Cancellation Policy</button>
+            <AnalyticsSettingsLink />
           </nav>
           <p>Copyright {'\u00a9'} Your Good Time. All rights reserved.</p>
         </div>

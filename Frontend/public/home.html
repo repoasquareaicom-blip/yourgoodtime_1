@@ -630,5 +630,17 @@
         </div>
       </div>
     </main>
+    <script>
+      if (['https://yourgoodtime.in', 'https://www.yourgoodtime.in'].includes(location.origin) && 'fetch' in window) {
+        fetch('https://api.yourgoodtime.in/api/website-traffic/page-view', {
+          method: 'POST',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ page: 'coming_soon' }),
+        }).catch(() => {})
+      }
+    </script>
   </body>
 </html>

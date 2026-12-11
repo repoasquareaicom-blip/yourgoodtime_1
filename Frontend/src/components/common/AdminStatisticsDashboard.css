@@ -1,0 +1,313 @@
+.admin-statistics {
+  display: grid;
+  gap: 18px;
+  color: #182b45;
+}
+
+.admin-statistics-card {
+  min-width: 0;
+  padding: clamp(14px, 2.4vw, 24px);
+  border: 1px solid #dce4ef;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(13, 34, 65, 0.04);
+}
+
+.admin-statistics h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.admin-statistics-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.admin-statistics-heading p,
+.admin-statistics-note {
+  margin: 5px 0 0;
+  color: #516078;
+  font-size: 13px;
+}
+
+.admin-statistics form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.admin-statistics form label {
+  display: grid;
+  gap: 4px;
+  color: #40516a;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.admin-statistics form input,
+.admin-statistics form select,
+.admin-statistics button {
+  min-height: 36px;
+  box-sizing: border-box;
+  border: 1px solid #cad5e3;
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: #fff;
+  color: #182b45;
+  font: inherit;
+  font-size: 13px;
+}
+
+.admin-statistics form input[type="number"] {
+  width: 88px;
+}
+
+.admin-statistics button {
+  padding-inline: 12px;
+  border-color: #1e477e;
+  background: #1e477e;
+  color: #fff;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.admin-statistics :focus-visible {
+  outline: 2px solid #245bc5;
+  outline-offset: 2px;
+}
+
+.admin-statistics-email-counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.admin-statistics-email-counters a {
+  display: grid;
+  gap: 4px;
+  padding: 11px 12px;
+  border: 1px solid #dce4ef;
+  border-radius: 8px;
+  background: #f7f9fc;
+  color: #1e477e;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.admin-statistics-email-counters a:hover {
+  background: #eef4fd;
+  text-decoration: underline;
+}
+
+.admin-statistics-email-counters strong {
+  align-self: end;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-statistics-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.admin-statistics-totals > div {
+  padding: 11px 12px;
+  border: 1px solid #e5ebf3;
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+
+.admin-statistics-totals dt,
+.admin-statistics-plot li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #40516a;
+  font-size: 12px;
+}
+
+.admin-statistics-totals dt span,
+.admin-statistics-plot li span {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 50%;
+}
+
+.admin-statistics-totals dd {
+  margin: 4px 0 0;
+  font-size: clamp(1.2rem, 3vw, 1.65rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-statistics-plot {
+  min-width: 0;
+  margin: 0;
+}
+
+.admin-statistics-plot canvas {
+  display: block;
+  width: 100%;
+  height: clamp(210px, 30vw, 315px);
+  touch-action: pan-y;
+}
+
+.admin-statistics-plot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  border-top: 1px solid #e6ecf4;
+  padding-top: 12px;
+  font-size: 12px;
+}
+
+.admin-statistics-plot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-statistics-distribution {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+
+.admin-statistics-distribution > div {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-statistics-distribution dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 48px;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-statistics-distribution dd > span {
+  color: #516078;
+  font-size: 12px;
+}
+
+.admin-statistics-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #e8eef7;
+}
+
+.admin-statistics-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4277c3;
+}
+
+.admin-statistics-table-wrap {
+  overflow-x: auto;
+}
+
+.admin-statistics table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.admin-statistics th,
+.admin-statistics td {
+  padding: 10px;
+  border-bottom: 1px solid #e8edf4;
+  white-space: nowrap;
+}
+
+.admin-statistics th {
+  background: #f2f6fc;
+  color: #40516a;
+  font-size: 12px;
+}
+
+.admin-statistics td a {
+  color: #2054ad;
+  font-weight: 700;
+}
+
+.admin-statistics td small {
+  display: block;
+  margin-top: 4px;
+  color: #516078;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-statistics-payment-status {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: #edf1f7;
+  color: #40516a;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.admin-statistics-payment-status[data-status="CAPTURED"] {
+  background: #e1f6ed;
+  color: #14634a;
+}
+
+.admin-statistics-payment-status[data-status="PENDING"] {
+  background: #fff2d9;
+  color: #83500e;
+}
+
+.admin-statistics-payment-status[data-status="FAILED"] {
+  background: #fce8e8;
+  color: #962b36;
+}
+
+.admin-statistics-status {
+  margin: 0;
+  padding: 12px 0;
+  color: #516078;
+  font-size: 13px;
+}
+
+@media (max-width: 880px) {
+  .admin-statistics-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 981px) {
+  .admin-statistics {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+@media (min-width: 981px) and (max-width: 1280px) {
+  .admin-statistics-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

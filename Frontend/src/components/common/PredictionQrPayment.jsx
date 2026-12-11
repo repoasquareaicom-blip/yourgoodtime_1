@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { trackEvent } from '../../utils/analytics'
 import { beginFutureQrPayment, downloadFutureQrImage, submitFutureQrPayment } from '../../services/paymentService'
 import { paymentSupportNumber, paymentSupportUrl, predictionPaymentText as t } from '../../data/predictionPaymentCopy'
 import './FuturePurchaseModal.css'
@@ -181,7 +182,7 @@ function DownloadQr({ qrUrl }) {
   return (
     <>
       <button type="button" className="future-qr-download" onClick={download} disabled={downloading}>
-        <span className="future-qr-payment-box"><img src={qrUrl} alt="" /></span>
+        <span className="future-qr-payment-box"><img src={qrUrl} alt="" onLoad={() => trackEvent('payment_qr_viewed')} /></span>
         <span>{t(downloading ? 'downloadingQr' : 'downloadQr')}</span>
       </button>
       {failed && <p className="future-purchase-error" role="alert">{t('downloadError')}</p>}
@@ -191,7 +192,7 @@ function DownloadQr({ qrUrl }) {
 
 function WhatsAppSupport() {
   return (
-    <a className="future-payment-whatsapp" href={paymentSupportUrl} target="_blank" rel="noopener noreferrer">
+    <a className="future-payment-whatsapp" href={paymentSupportUrl} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent('whatsapp_clicked')}>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <path d="M20.5 11.8a8.4 8.4 0 0 1-12.6 7.3L4 20l1-3.7a8.4 8.4 0 1 1 15.5-4.5Z" />
         <path d="M9.1 8.2c-.3-.2-.9.1-1 .6-.6 1.9 2.8 5.7 5 6.5.8.3 2.4.1 2.6-.9.1-.5-1.5-1.3-1.9-1.4-.4-.1-.8.7-1.1.7-1.1-.1-2.7-1.7-2.8-2.6 0-.4.5-.7.5-1.1-.1-.4-.9-1.7-1.3-1.8Z" />

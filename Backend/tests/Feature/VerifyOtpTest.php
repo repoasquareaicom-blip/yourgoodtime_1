@@ -47,6 +47,19 @@ class VerifyOtpTest extends TestCase
             ]);
     }
 
+    public function test_only_four_digit_codes_are_accepted_and_verification_attempts_share_a_limit(): void
+    {
+        $this->postJson('/api/auth/verify-otp', $this->payload(['otp' => '123456']))
+            ->assertUnprocessable()->assertJsonValidationErrors('otp');
+
+        for ($attempt = 0; $attempt < 9; $attempt++) {
+            $this->postJson('/api/auth/validate-otp', $this->payload())
+                ->assertUnprocessable()->assertJsonPath('code', 'INVALID_OTP');
+        }
+
+        $this->postJson('/api/auth/verify-otp', $this->payload())->assertTooManyRequests();
+    }
+
     public function test_missing_record_returns_invalid_or_expired_otp(): void
     {
         $this->postJson('/api/auth/verify-otp', $this->payload())
@@ -60,9 +73,9 @@ class VerifyOtpTest extends TestCase
 
     public function test_mismatched_otp_returns_invalid_or_expired_otp(): void
     {
-        $this->createOtpRecord(['otp_hash' => Hash::make('111111')]);
+        $this->createOtpRecord(['otp_hash' => Hash::make('1111')]);
 
-        $this->postJson('/api/auth/verify-otp', $this->payload(['otp' => '222222']))
+        $this->postJson('/api/auth/verify-otp', $this->payload(['otp' => '2222']))
             ->assertUnprocessable()
             ->assertExactJson([
                 'success' => false,
@@ -100,17 +113,17 @@ class VerifyOtpTest extends TestCase
     public function test_latest_otp_record_is_used_for_verification(): void
     {
         $this->createOtpRecord([
-            'otp_hash' => Hash::make('111111'),
+            'otp_hash' => Hash::make('1111'),
             'created_at' => now()->subMinutes(2),
             'updated_at' => now()->subMinutes(2),
         ]);
         $this->createOtpRecord([
-            'otp_hash' => Hash::make('222222'),
+            'otp_hash' => Hash::make('2222'),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        $this->postJson('/api/auth/verify-otp', $this->payload(['otp' => '222222']))
+        $this->postJson('/api/auth/verify-otp', $this->payload(['otp' => '2222']))
             ->assertOk()
             ->assertExactJson([
                 'success' => true,
@@ -233,7 +246,7 @@ class VerifyOtpTest extends TestCase
 
         $this->postJson('/api/auth/verify-otp', [
             'email' => 'person@example.com',
-            'otp' => '123456',
+            'otp' => '0123',
             'purpose' => 'password_reset',
             'password' => 'newsecret123',
             'password_confirmation' => 'newsecret123',
@@ -264,7 +277,7 @@ class VerifyOtpTest extends TestCase
     {
         return array_merge([
             'email' => 'person@example.com',
-            'otp' => '123456',
+            'otp' => '0123',
             'purpose' => 'email_verification',
         ], $overrides);
     }
@@ -274,7 +287,7 @@ class VerifyOtpTest extends TestCase
         return OtpRecord::query()->create(array_merge([
             'email' => 'person@example.com',
             'purpose' => 'email_verification',
-            'otp_hash' => Hash::make('123456'),
+            'otp_hash' => Hash::make('0123'),
             'expires_at' => now()->addMinutes(5),
             'used_at' => null,
         ], $overrides));

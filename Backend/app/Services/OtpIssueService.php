@@ -21,7 +21,7 @@ class OtpIssueService extends BaseService
     {
         $normalizedEmail = $this->otpVerificationService->normalizeEmail($email);
         $normalizedPurpose = $purpose ?: 'login';
-        $otp = $this->generateOtp();
+        $otp = sprintf('%04d', random_int(0, 9999));
 
         $record = DB::transaction(function () use ($normalizedEmail, $normalizedPurpose, $otp, $pendingPayload): OtpRecord {
             return OtpRecord::query()->create([
@@ -48,11 +48,5 @@ class OtpIssueService extends BaseService
         }
 
         return $record;
-    }
-
-    private function generateOtp(): string
-    {
-        return (string) random_int(100000, 999999);
-        //return '123456';
     }
 }

@@ -11,6 +11,7 @@ use App\Models\PredictionProduct;
 use App\Models\PredictionRequest;
 use App\Models\PredictionResult;
 use App\Models\User;
+use App\Services\AnalyticsPurchases;
 use App\Services\Prediction\PredictionRegenerationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -87,6 +88,105 @@ class PredictionCommerceTest extends TestCase
             ->assertJsonPath('data.future.purchased', true)
             ->assertJsonPath('data.future.ranges.0.watch_ready', true);
         $this->assertDatabaseCount('prediction_entitlements', 1);
+    }
+
+    public function test_analytics_delivers_a_consented_purchase_only_after_admin_verification(): void
+    {
+        $this->enableAnalytics();
+        Http::fake(['www.google-analytics.com/*' => Http::response('', 204)]);
+        [$user, $context] = $this->qrCheckout('buyer@example.com');
+        $id = $this->actingAs($user, 'sanctum')->postJson('/api/payments/future-prediction/manual-qr', $context, [
+            'Origin' => 'https://yourgoodtime.in', 'X-YGT-Analytics-Client' => '123456.987654',
+        ])->assertCreated()->json('data.id');
+
+        $this->assertSame(0, app(AnalyticsPurchases::class)->deliverVerified());
+        Http::assertNothingSent();
+
+        $verifyUrl = '/api/admin/future-video-manual-payments/'.$id.'/verify';
+        $this->actingAs($this->manualPaymentAdmin(), 'sanctum')
+            ->postJson($verifyUrl, ['payment_confirmed' => true, 'admin_remarks' => 'private proof reference'])
+            ->assertOk();
+        $this->assertSame(1, app(AnalyticsPurchases::class)->deliverVerified());
+        $this->postJson($verifyUrl, ['payment_confirmed' => true])->assertOk();
+        $this->assertSame(0, app(AnalyticsPurchases::class)->deliverVerified());
+        Http::assertSentCount(1);
+        Http::assertSent(function ($request) use ($id): bool {
+            $data = $request->data();
+
+            return $data['client_id'] === '123456.987654'
+                && $data['events'] === [[
+                    'name' => 'purchase',
+                    'params' => [
+                        'transaction_id' => 'ygt-future-qr-'.$id,
+                        'value' => 600,
+                        'currency' => 'INR',
+                        'items' => [['item_id' => 'future-prediction', 'price' => 600, 'quantity' => 1]],
+                    ],
+                ]]
+                && ! str_contains($request->body(), 'buyer@example.com')
+                && ! str_contains($request->body(), 'private proof reference');
+        });
+    }
+
+    public function test_gateway_purchase_retries_with_the_same_id_and_uses_the_captured_amount(): void
+    {
+        $this->enableAnalytics();
+        Http::fake(['www.google-analytics.com/*' => Http::sequence()->pushStatus(503)->pushStatus(204)]);
+        [$user, $context] = $this->qrCheckout('gateway@example.com');
+        $id = $this->actingAs($user, 'sanctum')->postJson('/api/payments/future-prediction/order', $context, [
+            'Origin' => 'https://www.yourgoodtime.in', 'X-YGT-Analytics-Client' => '123456.987654',
+        ])->assertOk()->json('data.transaction_id');
+        $transaction = PaymentTransaction::query()->findOrFail($id);
+        $transaction->forceFill([
+            'status' => 'CAPTURED', 'verified_at' => now(),
+            'metadata' => ['razorpay_payment' => ['amount' => 54251, 'currency' => 'INR', 'email' => 'gateway@example.com']],
+        ])->save();
+
+        $this->assertSame(0, app(AnalyticsPurchases::class)->deliverVerified());
+        $this->assertSame(0, app(AnalyticsPurchases::class)->deliverVerified());
+        Http::assertSentCount(1);
+        $this->travel(5)->minutes();
+        $this->assertSame(1, app(AnalyticsPurchases::class)->deliverVerified());
+        $this->assertSame(0, app(AnalyticsPurchases::class)->deliverVerified());
+        Http::assertSentCount(2);
+        foreach (Http::recorded() as [$request]) {
+            $params = $request->data()['events'][0]['params'];
+            $this->assertSame('ygt-gateway-'.$id, $params['transaction_id']);
+            $this->assertSame(542.51, $params['value']);
+            $this->assertStringNotContainsString('gateway@example.com', $request->body());
+        }
+    }
+
+    public function test_analytics_excludes_ineligible_origins_and_withdrawn_consent(): void
+    {
+        $this->enableAnalytics();
+        Http::fake();
+        [$user, $context] = $this->qrCheckout('withdrawal@example.com');
+        $url = '/api/payments/future-prediction/manual-qr/begin';
+        $clientId = '123456.987654';
+        $this->actingAs($user, 'sanctum');
+        foreach (['https://dev.yourgoodtime.in', 'http://localhost:5173'] as $origin) {
+            $this->postJson($url, $context, ['Origin' => $origin, 'X-YGT-Analytics-Client' => $clientId])->assertOk();
+        }
+        $this->postJson($url, $context, ['Origin' => 'https://yourgoodtime.in'])->assertOk();
+        $this->assertDatabaseCount('analytics_purchases', 0);
+
+        $id = $this->postJson($url, $context, [
+            'Origin' => 'https://yourgoodtime.in', 'X-YGT-Analytics-Client' => $clientId,
+        ])->assertOk()->json('data.id');
+        $this->assertDatabaseCount('analytics_purchases', 1);
+        $this->postJson('/api/analytics/withdraw', ['client_id' => $clientId], [
+            'Origin' => 'https://yourgoodtime.in',
+        ])->assertNoContent();
+        FutureVideoManualPayment::query()->findOrFail($id)->forceFill(['status' => 'VERIFIED', 'verified_at' => now()])->save();
+        $this->assertSame(0, app(AnalyticsPurchases::class)->deliverVerified());
+        Http::assertNothingSent();
+    }
+
+    private function enableAnalytics(): void
+    {
+        $this->app->instance('env', 'production');
+        config(['analytics.measurement_id' => 'G-M13J966HFH', 'analytics.api_secret' => 'test-secret']);
     }
 
     public function test_previously_verified_qr_payment_is_reported_and_can_prepare_its_existing_entitlement(): void

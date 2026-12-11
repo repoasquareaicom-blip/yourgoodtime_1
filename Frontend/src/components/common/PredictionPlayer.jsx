@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { trackEvent } from '../../utils/analytics'
 import PredictionCountdown from './PredictionCountdown'
-import { getLanguageByCode, getStoredLanguage, LANGUAGE_CHANGE_EVENT } from '../../data/languageOptions'
+import {
+  getLanguageByCode,
+  getStoredLanguage,
+  hidePlaybackLanguagePrompt,
+  languageOptions,
+  LANGUAGE_CHANGE_EVENT,
+  LANGUAGE_STORAGE_KEY,
+  savePreferredLanguage,
+  shouldSkipPlaybackLanguagePrompt,
+} from '../../data/languageOptions'
 import { submitPredictionFeedback } from '../../services/feedbackService'
 import { fetchProtectedVideoPlaybackUrl } from '../../services/predictionResultService'
 import { isCurtainVideo } from '../../utils/curtainVideo'
@@ -128,11 +138,13 @@ function PredictionPlayer({
   predictionType = 'past',
   loadPlaybackUrl = fetchProtectedVideoPlaybackUrl,
   readOnly = false,
+  completionButtonLabel = readOnly ? 'Back to Account Preview' : 'Back to Home',
   requireFeedbackOnFinish = false,
   onFeedbackSaved,
   onFeedbackSubmitted,
 }) {
   const videoRef = useRef(null)
+  const playbackTracked = useRef(false)
   const navRefs = useRef([])
   const pendingResumeTimeRef = useRef(null)
   const [state, setState] = useState({
@@ -164,11 +176,15 @@ function PredictionPlayer({
   const [selectedPlaybackLanguage, setSelectedPlaybackLanguage] = useState(() => (
     getStoredLanguage()?.code || 'ta'
   ))
+  const [languageConfirmed, setLanguageConfirmed] = useState(shouldSkipPlaybackLanguagePrompt)
+  const [skipLanguagePrompt, setSkipLanguagePrompt] = useState(false)
 
   const currentGroup = playlist[state.currentGroupIndex]
   const currentVideo = currentGroup?.videos[state.currentVideoIndex]
   const isCompleted = state.playerState === playerStates.COMPLETED
   const currentVideoKey = `${state.currentGroupIndex}-${state.currentVideoIndex}-${currentVideo?.videoId || ''}`
+  const isAwaitingSource = playbackSource.key !== currentVideoKey || playbackSource.isLoading
+  const currentPlaybackUrl = isAwaitingSource ? '' : playbackSource.url
   const currentPeriodVideoCount = currentGroup?.type === 'PREDICTION' ? currentGroup.videos.length : 0
   const curtainVideo = currentGroup?.type === 'PREDICTION' && isCurtainVideo(currentVideo?.videoId)
   const shouldShowDubbedDisclosure = selectedPlaybackLanguage !== 'ta'
@@ -218,7 +234,7 @@ function PredictionPlayer({
     }
 
     const handleStorage = (event) => {
-      if (event.key !== 'ygtPreferredLanguage') return
+      if (event.key !== LANGUAGE_STORAGE_KEY) return
       syncPlaybackLanguage()
     }
 
@@ -232,10 +248,15 @@ function PredictionPlayer({
   }, [])
 
   useEffect(() => {
-    if (state.playerState === playerStates.PLAYING && !state.feedbackOpen) {
+    if (state.playerState !== playerStates.PLAYING || state.feedbackOpen || isAwaitingSource) return
+
+    if (currentPlaybackUrl) {
       playCurrentVideo()
+    } else {
+      setPlaybackError(playbackSource.error || temporarilyUnavailableMessage)
+      setState((current) => ({ ...current, playerState: playerStates.ERROR }))
     }
-  }, [playCurrentVideo, state.currentGroupIndex, state.currentVideoIndex, state.feedbackOpen, state.playerState])
+  }, [currentPlaybackUrl, isAwaitingSource, playbackSource.error, playCurrentVideo, state.feedbackOpen, state.playerState])
 
   useEffect(() => {
     navRefs.current[state.currentGroupIndex]?.scrollIntoView({
@@ -246,7 +267,7 @@ function PredictionPlayer({
   }, [state.currentGroupIndex])
 
   useEffect(() => {
-    if (state.playerState !== playerStates.MULTI_VIDEO_NOTICE) return undefined
+    if (!languageConfirmed || state.playerState !== playerStates.MULTI_VIDEO_NOTICE) return undefined
 
     const timer = window.setTimeout(() => {
       setState((current) => (
@@ -257,9 +278,11 @@ function PredictionPlayer({
     }, 2000)
 
     return () => window.clearTimeout(timer)
-  }, [state.currentGroupIndex, state.playerState])
+  }, [languageConfirmed, state.currentGroupIndex, state.playerState])
 
   useEffect(() => {
+    if (!languageConfirmed) return undefined
+
     const videoId = currentVideo?.videoId
 
     if (!videoId) {
@@ -309,6 +332,8 @@ function PredictionPlayer({
           }
         }
 
+        if (controller.signal.aborted) return
+
         setPlaybackSource({
           key: currentVideoKey,
           url: streamOk ? data?.url || '' : '',
@@ -318,7 +343,7 @@ function PredictionPlayer({
         })
       })
       .catch((error) => {
-        if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') return
+        if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') return
 
         setPlaybackSource({
           key: currentVideoKey,
@@ -337,6 +362,7 @@ function PredictionPlayer({
     currentVideo?.url,
     currentVideo?.videoId,
     currentVideoKey,
+    languageConfirmed,
     predictionRequestAccess,
     predictionResultId,
     predictionType,
@@ -346,20 +372,14 @@ function PredictionPlayer({
   ])
 
   const handleCountdownComplete = useCallback(() => {
-    if (playbackSource.isLoading) {
-      setPlaybackError(temporarilyUnavailableMessage)
-      setState((current) => ({ ...current, playerState: playerStates.ERROR }))
-      return
-    }
-
-    if (!playbackSource.url) {
+    if (!currentPlaybackUrl) {
       setPlaybackError(playbackSource.error || temporarilyUnavailableMessage)
       setState((current) => ({ ...current, playerState: playerStates.ERROR }))
       return
     }
 
     setState((current) => ({ ...current, playerState: playerStates.PLAYING }))
-  }, [playbackSource.error, playbackSource.isLoading, playbackSource.url])
+  }, [currentPlaybackUrl, playbackSource.error])
 
   const advance = useCallback(() => {
     if (!currentGroup) return
@@ -400,7 +420,7 @@ function PredictionPlayer({
       playerState: playerStates.COMPLETED,
       completedGroupIndexes: Array.from(new Set([...current.completedGroupIndexes, current.currentGroupIndex])),
     }))
-  }, [currentGroup, hasSubmittedFeedback, onComplete, playlist.length, requireFeedbackOnFinish, state.currentGroupIndex, state.currentVideoIndex])
+  }, [currentGroup, hasSubmittedFeedback, onComplete, playlist, requireFeedbackOnFinish, state.currentGroupIndex, state.currentVideoIndex])
 
   const handleSelectGroup = useCallback((index) => {
     const video = videoRef.current
@@ -500,6 +520,43 @@ function PredictionPlayer({
     )
   }
 
+  if (!languageConfirmed) {
+    return (
+      <div className="prediction-player-overlay" role="dialog" aria-modal="true" aria-label="Choose video language">
+        <section className="prediction-player prediction-player--language">
+          <button type="button" className="prediction-player__close" onClick={onClose} aria-label="Close prediction player">x</button>
+          <form
+            className="prediction-player__language-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              savePreferredLanguage(selectedPlaybackLanguage)
+              if (skipLanguagePrompt) hidePlaybackLanguagePrompt()
+              setLanguageConfirmed(true)
+            }}
+          >
+            <h2>Choose your video language</h2>
+            <label className="prediction-player__language-select">
+              Video language
+              <select autoFocus value={selectedPlaybackLanguage} onChange={(event) => setSelectedPlaybackLanguage(event.target.value)}>
+                {languageOptions.map(({ code, name, nativeName }) => (
+                  <option key={code} value={code}>{name === nativeName ? name : `${name} (${nativeName})`}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input type="checkbox" checked={skipLanguagePrompt} onChange={(event) => setSkipLanguagePrompt(event.target.checked)} />
+              Don’t show this again
+            </label>
+            <p>You can change your default language anytime using the selector in the top-right corner of the home page.</p>
+            <div className="prediction-player__actions">
+              <button type="submit">Play videos</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    )
+  }
+
   return (
     <div className="prediction-player-overlay" role="dialog" aria-modal="true" aria-label={predictionType === 'future' ? 'Future prediction video player' : 'Past prediction video player'}>
       <section className="prediction-player">
@@ -553,21 +610,31 @@ function PredictionPlayer({
               title={currentGroup?.title}
               subtitle={introSubtitle}
               details={groupDetails(currentGroup)}
+              paused={isAwaitingSource}
               onComplete={handleCountdownComplete}
             />
           ) : null}
 
-          {state.playerState === playerStates.PLAYING ? (
+          {state.playerState === playerStates.PLAYING && isAwaitingSource ? (
+            <div className="prediction-player__empty" role="status">Loading video…</div>
+          ) : null}
+
+          {state.playerState === playerStates.PLAYING && currentPlaybackUrl ? (
             <div className="prediction-player__video-wrap">
               <video
                 ref={videoRef}
                 key={`${state.currentGroupIndex}-${state.currentVideoIndex}-${currentVideo?.videoId}-${playbackSource.url}`}
                 className={curtainVideo ? 'prediction-player__video prediction-video--curtain' : 'prediction-player__video'}
-                src={playbackSource.url}
+                src={currentPlaybackUrl}
                 controls
                 autoPlay
                 playsInline
                 preload="auto"
+                onPlaying={() => {
+                  if (!readOnly && !playbackTracked.current) {
+                    playbackTracked.current = Boolean(trackEvent(predictionType === 'future' ? 'future_prediction_viewed' : 'past_prediction_viewed'))
+                  }
+                }}
                 onLoadedMetadata={(event) => {
                   if (pendingResumeTimeRef.current !== null) {
                     event.currentTarget.currentTime = Math.min(pendingResumeTimeRef.current, event.currentTarget.duration || pendingResumeTimeRef.current)
@@ -639,7 +706,7 @@ function PredictionPlayer({
                 {!readOnly && !hasSubmittedFeedback ? (
                   <button type="button" onClick={openFeedback}>Rate This Prediction</button>
                 ) : null}
-                <button type="button" onClick={onComplete || onClose}>{readOnly ? 'Back to Account Preview' : 'Back to Home'}</button>
+                <button type="button" onClick={onComplete || onClose}>{completionButtonLabel}</button>
               </div>
             </div>
           ) : null}

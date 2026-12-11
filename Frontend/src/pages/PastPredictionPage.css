@@ -535,7 +535,7 @@
 
 .past-otp-boxes {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   animation: pastOtpReveal 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }

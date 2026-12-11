@@ -19,8 +19,6 @@ class ZeptoMailOtpService extends BaseService
     public function send(string $email, string $otp, int $expiresMinutes, string $purpose): void
     {
         $content = $this->otpMailService->contentForPurpose($purpose);
-        $url = trim((string) config('services.zeptomail_api.url', 'https://api.zeptomail.in/v1.1/email'));
-
         $html = view('emails.otp', [
             'otp' => $otp,
             'expiresMinutes' => $expiresMinutes,
@@ -35,10 +33,33 @@ class ZeptoMailOtpService extends BaseService
             'messageText' => $content['message'],
         ])->render();
 
+        $this->deliver(
+            email: $email,
+            subject: $content['subject'],
+            html: $html,
+            text: $text,
+            fromAddress: (string) config('services.zeptomail_api.from_address', 'support@yourgoodtime.in'),
+            fromName: (string) config('services.zeptomail_api.from_name', 'Your Good Time'),
+            purpose: $purpose,
+        );
+    }
+
+    public function deliver(
+        string $email,
+        string $subject,
+        string $html,
+        string $text,
+        string $fromAddress,
+        string $fromName,
+        string $purpose,
+    ): void {
+        $url = trim((string) config('services.zeptomail_api.url', 'https://api.zeptomail.in/v1.1/email'));
+        $mailType = $purpose === 'customer_email' ? 'Customer' : 'OTP';
+        $failureMessage = "Unable to send {$mailType} email at this time.";
         $payload = [
             'from' => [
-                'address' => (string) config('services.zeptomail_api.from_address', 'support@yourgoodtime.in'),
-                'name' => (string) config('services.zeptomail_api.from_name', 'Your Good Time'),
+                'address' => $fromAddress,
+                'name' => $fromName,
             ],
             'to' => [
                 [
@@ -47,7 +68,7 @@ class ZeptoMailOtpService extends BaseService
                     ],
                 ],
             ],
-            'subject' => $content['subject'],
+            'subject' => $subject,
             'htmlbody' => $html,
             'textbody' => $text,
         ];
@@ -56,7 +77,7 @@ class ZeptoMailOtpService extends BaseService
             if ($url === '') {
                 $this->logFailure($email, $purpose, null, new RuntimeException('ZeptoMail API URL is not configured.'));
 
-                throw new RuntimeException('Unable to send OTP email at this time.');
+                throw new RuntimeException($failureMessage);
             }
 
             $response = Http::connectTimeout((int) config('services.zeptomail_api.connect_timeout', 5))
@@ -69,7 +90,7 @@ class ZeptoMailOtpService extends BaseService
                 ->post($url, $payload);
 
             if ($response->successful()) {
-                Log::info('OTP email sent via ZeptoMail API.', [
+                Log::info("{$mailType} email sent via ZeptoMail API.", [
                     'email' => $this->otpMailService->maskEmail($email),
                     'purpose' => $purpose,
                     'status' => $response->status(),
@@ -81,23 +102,23 @@ class ZeptoMailOtpService extends BaseService
 
             $this->logFailure($email, $purpose, $response, null);
 
-            throw new RuntimeException('Unable to send OTP email at this time.');
+            throw new RuntimeException($failureMessage);
         } catch (RuntimeException $exception) {
-            if ($exception->getMessage() !== 'Unable to send OTP email at this time.') {
+            if ($exception->getMessage() !== $failureMessage) {
                 $this->logFailure($email, $purpose, null, $exception);
 
-                throw new RuntimeException('Unable to send OTP email at this time.', 0, $exception);
+                throw new RuntimeException($failureMessage, 0, $exception);
             }
 
             throw $exception;
         } catch (ConnectionException $exception) {
             $this->logFailure($email, $purpose, null, $exception);
 
-            throw new RuntimeException('Unable to send OTP email at this time.', 0, $exception);
+            throw new RuntimeException($failureMessage, 0, $exception);
         } catch (Throwable $exception) {
             $this->logFailure($email, $purpose, null, $exception);
 
-            throw new RuntimeException('Unable to send OTP email at this time.', 0, $exception);
+            throw new RuntimeException($failureMessage, 0, $exception);
         }
     }
 
@@ -142,7 +163,8 @@ class ZeptoMailOtpService extends BaseService
             $context['exception_message'] = $exception->getMessage();
         }
 
-        Log::error('OTP ZeptoMail API send failed.', $context);
+        $mailType = $purpose === 'customer_email' ? 'Customer' : 'OTP';
+        Log::error("{$mailType} ZeptoMail API send failed.", $context);
     }
 
     private function safeErrorFromResponse(Response $response): array

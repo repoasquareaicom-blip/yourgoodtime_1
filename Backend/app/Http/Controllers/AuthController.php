@@ -165,7 +165,7 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:254'],
-            'otp' => ['required', 'regex:/^\d{6}$/'],
+            'otp' => ['required', 'string', 'regex:/\A[0-9]{4}\z/'],
             'purpose' => ['required', 'string', 'in:login,signup,email_verification,password_reset'],
         ]);
 

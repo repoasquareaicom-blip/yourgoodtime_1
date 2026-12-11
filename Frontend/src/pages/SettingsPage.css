@@ -96,7 +96,7 @@
   }
 }
 
-.settings-language-option {
+.settings-option {
   min-height: 58px;
   padding: 10px;
   display: grid;
@@ -109,19 +109,20 @@
   cursor: pointer;
 }
 
-.settings-language-option span {
+.settings-option span {
   font-size: 1rem;
   font-weight: 800;
 }
 
-.settings-language-option strong {
+.settings-option strong {
   color: #fff6d6;
   font-size: 0.68rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
-.settings-language-option.is-selected {
+.settings-option.is-selected,
+.settings-option[aria-pressed="true"] {
   border-color: rgba(255, 237, 186, 0.82);
   background: linear-gradient(180deg, rgba(255, 201, 105, 0.34), rgba(180, 78, 0, 0.36));
   box-shadow:
@@ -129,10 +130,33 @@
     0 12px 26px rgba(0, 0, 0, 0.24);
 }
 
-.settings-language-option:hover,
-.settings-language-option:focus-visible {
+.settings-option:hover,
+.settings-option:focus-visible {
   border-color: rgba(255, 237, 186, 0.76);
   outline: none;
+}
+
+.settings-analytics {
+  gap: 10px;
+  scroll-margin: 1rem;
+}
+
+.settings-analytics > p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.settings-analytics-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.settings-analytics-choices .settings-option {
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 700;
 }
 
 @media (max-width: 360px) {
@@ -144,7 +168,7 @@
     gap: 8px;
   }
 
-  .settings-language-option {
+  .settings-option {
     min-height: 54px;
   }
 }

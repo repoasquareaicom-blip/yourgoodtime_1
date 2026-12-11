@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import AdminManualPredictionForm from '../components/common/AdminManualPredictionForm'
+import PredictionPlayer from '../components/common/PredictionPlayer'
+import AdminStatisticsDashboard from '../components/common/AdminStatisticsDashboard'
 import {
   fetchAdminOverview,
   fetchAdminAppointments,
@@ -9,6 +12,7 @@ import {
   fetchAdminAppointmentManualPaymentFile,
   fetchAdminPreferredSlotAvailability,
   fetchAdminPredictionRequestDetails,
+  fetchAdminRequestPlaybackUrl,
   inspectAdminPredictionRequest,
   fetchAdminPredictionRequests,
   fetchAdminPredictionRegenerationSettings,
@@ -57,11 +61,14 @@ import {
   fetchAdminContactQueryAttachment,
 } from '../services/adminService'
 import { getAdminUser, removeAdminToken, removeAdminUser } from '../utils/auth'
+import { formatCalendarDate } from '../utils/birthDetails'
 import { copyTextToClipboard, galleryVideoShareUrl } from '../services/galleryVideoService'
 import { isAbortError, uploadGalleryVideoInChunks } from '../services/galleryVideoChunkUpload'
+import { buildPredictionPlaylist } from '../services/predictionResultService'
 import './AdminPage.css'
 
 const tabs = [
+  { id: 'dashboard', label: 'Dashboard' },
   { id: 'users', label: 'Users' },
   { id: 'past', label: 'Past Requests' },
   { id: 'future', label: 'Future Requests' },
@@ -544,7 +551,10 @@ function PredictionExcelValidator({
 }
 function AdminPage() {
   const user = getAdminUser()
-  const [activeTab, setActiveTab] = useState('users')
+  const [searchParams] = useSearchParams()
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'users' ? 'users' : 'dashboard')
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const adminHeadingRef = useRef(null)
   const [overview, setOverview] = useState(null)
   const [users, setUsers] = useState([])
   const [pastRequests, setPastRequests] = useState([])
@@ -574,8 +584,9 @@ function AdminPage() {
   const [preferredCheckLoading, setPreferredCheckLoading] = useState(false)
   const [preferredAvailability, setPreferredAvailability] = useState(null)
   const [savingAppointment, setSavingAppointment] = useState(false)
-  const [remedyGroup, setRemedyGroup] = useState('payment_pending')
-  const [remedyCounts, setRemedyCounts] = useState({ payment_pending: 0, payment_received: 0, completed: 0 })
+  const [remedyGroup, setRemedyGroup] = useState('all')
+  const [remedyCounts, setRemedyCounts] = useState({})
+  const [remedyPagination, setRemedyPagination] = useState({ page: 1, last_page: 1 })
   const [remedyStatus, setRemedyStatus] = useState('idle')
   const [edits, setEdits] = useState({})
   const [selectedRemedyId, setSelectedRemedyId] = useState(null)
@@ -733,17 +744,18 @@ function AdminPage() {
     }
   }, [appointmentGroup])
 
-  const loadTempleRemedies = useCallback(async (group = remedyGroup) => {
+  const loadTempleRemedies = useCallback(async (group, page = 1) => {
     const requestId = remedyRequestRef.current + 1
     remedyRequestRef.current = requestId
     setRemedyStatus('loading')
 
     try {
-      const remedyResponse = await fetchAdminTempleRemedies(group)
+      const remedyResponse = await fetchAdminTempleRemedies(group, page)
       if (remedyRequestRef.current !== requestId) return null
 
       setRemedies(remedyResponse.data)
       setRemedyCounts(remedyResponse.counts)
+      setRemedyPagination(remedyResponse.pagination)
       setEdits((current) => ({
         ...current,
         ...Object.fromEntries(remedyResponse.data.map((remedy) => [remedy.id, remedyToEdit(remedy)])),
@@ -759,7 +771,7 @@ function AdminPage() {
 
       return null
     }
-  }, [remedyGroup])
+  }, [])
 
   const loadChatbot = useCallback(async (view = chatbotView) => {
     setTabLoading('chatbot')
@@ -916,6 +928,10 @@ function AdminPage() {
     }
   }
   const changeAdminTab = (tabId) => {
+    if (isMenuOpen) {
+      setIsMenuOpen(false)
+      adminHeadingRef.current?.focus()
+    }
     if (tabId === activeTab) return
 
     setActiveTab(tabId)
@@ -949,8 +965,8 @@ function AdminPage() {
       loadGalleryVideos()
     }
 
-    if (tabId === 'remedies' && remedyStatus === 'idle') {
-      loadTempleRemedies(remedyGroup)
+    if (tabId === 'remedies') {
+      loadTempleRemedies(remedyGroup, remedyPagination.page)
     }
 
     if (tabId === 'feedback' && feedbackItems.length === 0) {
@@ -1447,7 +1463,7 @@ function AdminPage() {
     try {
       const detail = await fetchAdminPredictionRequestDetails(requestId, {
         type,
-        result_id: row.prediction_result_id || row.id,
+        result_id: type === 'future' ? row.prediction_result_id : undefined,
         entitlement_id: row.prediction_entitlement_id || row.entitlement?.id,
       })
       setPredictionDetail(detail)
@@ -1502,7 +1518,10 @@ function AdminPage() {
       setEdits((current) => ({ ...current, [id]: remedyToEdit(response.data) }))
       setSelectedRemedyId(null)
       setMessage('Temple remedy request updated.')
-      await loadTempleRemedies(remedyGroup)
+      const { pagination } = await loadTempleRemedies(remedyGroup, remedyPagination.page) || {}
+      if (pagination && pagination.page > pagination.last_page) {
+        await loadTempleRemedies(remedyGroup, pagination.last_page)
+      }
     } catch (error) {
       setMessage(error.response?.data?.message || 'Unable to update temple remedy request.')
     } finally {
@@ -1768,33 +1787,51 @@ function AdminPage() {
   return (
     <main className="admin-shell">
       <aside className="admin-sidebar">
-        <div className="admin-brand">
-          <span className="admin-mark">YGT</span>
-          <div>
-            <strong>Your Good Time</strong>
-            <span>Admin workspace</span>
+        <div className="admin-sidebar-header">
+          <div className="admin-brand">
+            <span className="admin-mark">YGT</span>
+            <div>
+              <strong>Your Good Time</strong>
+              <span>Admin workspace</span>
+            </div>
           </div>
+          <button
+            type="button"
+            className="admin-menu-toggle"
+            aria-expanded={isMenuOpen}
+            aria-controls="admin-sidebar-menu"
+            onClick={() => setIsMenuOpen((open) => !open)}
+          >
+            Menu <span aria-hidden="true">{isMenuOpen ? '▴' : '▾'}</span>
+          </button>
         </div>
-        <nav className="admin-tabs" aria-label="Admin sections">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={activeTab === tab.id ? 'is-active' : ''}
-              onClick={() => changeAdminTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-        <button type="button" className="admin-sidebar-logout" onClick={handleLogout}>Logout</button>
+        <div id="admin-sidebar-menu" className="admin-sidebar-menu" data-open={isMenuOpen}>
+          <nav className="admin-tabs" aria-label="Admin sections">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={activeTab === tab.id ? 'is-active' : ''}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
+                onClick={() => changeAdminTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+            <Link to="/admin/email">Email</Link>
+            <Link to="/admin/promotions">Promotions</Link>
+            <Link to="/admin/payment-transactions">Payment Transactions</Link>
+            <Link to="/admin/website-analytics">Website Analytics</Link>
+          </nav>
+          <button type="button" className="admin-sidebar-logout" onClick={handleLogout}>Logout</button>
+        </div>
       </aside>
 
       <section className="admin-main">
         <header className="admin-header">
           <div>
-            <p>Admin Dashboard</p>
-            <h1>Operations Control Center</h1>
+            <p>Admin workspace</p>
+            <h1 ref={adminHeadingRef} tabIndex={-1}>{activeTab === 'dashboard' ? 'Dashboard' : 'Operations Control Center'}</h1>
           </div>
           <div className="admin-user-chip">
             <span>{user?.name?.charAt(0)?.toUpperCase() || 'A'}</span>
@@ -1806,11 +1843,12 @@ function AdminPage() {
           </div>
         </header>
 
+        {activeTab === 'dashboard' ? <AdminStatisticsDashboard /> : <>
         <section className="admin-metrics" aria-label="Dashboard summary">
           <Metric label="Users" value={overview?.cards?.users} icon="users" tone="blue" />
           <Metric label="Past Requests" value={overview?.cards?.past_requests} icon="sun" tone="gold" />
           <Metric label="Future Requests" value={overview?.cards?.future_requests} icon="moon" tone="violet" />
-          <Metric label="Temple Remedies" value={overview?.cards?.temple_remedies} icon="star" tone="green" />
+          <Metric label="Temple Remedies" value={remedyCounts.all ?? overview?.cards?.temple_remedies} icon="star" tone="green" />
           <Metric label="Pending Appointments" value={overview?.cards?.pending_appointments} icon="clock" tone="orange" />
           <Metric label="Upcoming Appointments" value={overview?.cards?.upcoming_appointments} icon="calendar" tone="cyan" />
           <Metric
@@ -1902,11 +1940,13 @@ function AdminPage() {
               remedies={remedies}
               group={remedyGroup}
               counts={remedyCounts}
+              pagination={remedyPagination}
               isLoading={remedyStatus === 'loading'}
               isError={remedyStatus === 'error'}
               edits={edits}
               selectedRemedyId={selectedRemedyId}
               onGroupChange={changeRemedyGroup}
+              onPageChange={(page) => loadTempleRemedies(remedyGroup, page)}
               onSelect={setSelectedRemedyId}
               onClose={() => setSelectedRemedyId(null)}
               onChange={updateRemedyEdit}
@@ -2053,8 +2093,11 @@ function AdminPage() {
           ) : null}
         </section>
 
+        </>}
+
         {selectedPrediction ? (
           <PredictionDetailView
+            key={`${selectedPrediction.type}-${selectedPrediction.row.id}`}
             type={selectedPrediction.type}
             detail={predictionDetail}
             status={predictionDetailStatus}
@@ -2609,9 +2652,11 @@ function UsersTable({ users }) {
           <tr>
             <th>User</th>
             <th>Email</th>
+            <th>Date of birth</th>
             <th>Status</th>
             <th>Last Login</th>
-            <th>Dashboard</th>
+            <th>Email sent</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -2619,9 +2664,24 @@ function UsersTable({ users }) {
             <tr key={user.id}>
               <td>{user.name}</td>
               <td>{user.email}</td>
+              <td>{formatCalendarDate(user.date_of_birth)}</td>
               <td><span className={`admin-badge ${user.is_active ? 'is-green' : 'is-muted'}`}>{user.is_active ? 'Active' : 'Inactive'}</span></td>
               <td>{formatDate(user.last_login_at)}</td>
-              <td><Link className="admin-row-action" to={`/admin/users/${user.id}/account`}>View Dashboard</Link></td>
+              <td>
+                {user.sent_email_templates?.length ? (
+                  <div className="admin-sent-email-templates">
+                    {user.sent_email_templates.map((template) => (
+                      <span className="admin-badge is-blue" key={template}>{template}</span>
+                    ))}
+                  </div>
+                ) : '—'}
+              </td>
+              <td>
+                <div className="admin-row-actions">
+                  <Link className="admin-row-action" to={`/admin/users/${user.id}/account`}>View Dashboard</Link>
+                  {user.email && <Link className="admin-row-action" to={`/admin/email?user_id=${user.id}`}>Send email</Link>}
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -3187,6 +3247,7 @@ function PredictionRequestTable({ type, requests, loadingId, onOpen }) {
               <tr>
                 <th>Request</th>
                 <th>User</th>
+                <th>Date of birth</th>
                 <th>Created</th>
                 <th>Last Visited</th>
                 <th>Rating</th>
@@ -3219,6 +3280,7 @@ function PredictionRequestTable({ type, requests, loadingId, onOpen }) {
                       <strong>{request.identity?.name || 'User'}</strong>
                       <span>{request.identity?.email || request.email || '-'}</span>
                     </td>
+                    <td>{formatCalendarDate(request.identity?.date_of_birth)}</td>
                     <td>{formatDate(request.submitted_at || request.created_at || request.generated_at)}</td>
                     <td>{formatDate(request.last_visited_at)}</td>
                     <td>{request.rating?.label || 'Not Rated'}</td>
@@ -3254,6 +3316,7 @@ function PredictionDetailView({ type, detail, status, onClose, onRegeneratePast,
   const identity = detail?.astrology?.identity || header.identity || {}
   const requestId = header.id || result.prediction_request_id || '-'
   const resultId = result.id || result.prediction_result_id
+  const canGeneratePast = type === 'past' && detail && (resultId || header.status === 'completed')
   const entitlementId = detail?.entitlement?.id
   const createdAt = formatDate(header.submitted_at || header.created_at || result.generated_at)
   const lastVisitedAt = formatDate(detail?.last_visited_at)
@@ -3262,6 +3325,11 @@ function PredictionDetailView({ type, detail, status, onClose, onRegeneratePast,
   const periodLabelText = detail?.period?.label || 'Prediction period unavailable'
   const [inspectStatus, setInspectStatus] = useState('idle')
   const [inspectResult, setInspectResult] = useState(null)
+  const [playback, setPlayback] = useState(null)
+  const loadPlaybackUrl = useCallback(
+    (input) => fetchAdminRequestPlaybackUrl(requestId, input),
+    [requestId],
+  )
 
   useEffect(() => {
     setInspectStatus('idle')
@@ -3308,7 +3376,7 @@ function PredictionDetailView({ type, detail, status, onClose, onRegeneratePast,
             <span>Rating: {ratingLabel}</span>
           </div>
           <div className="admin-modal-status">
-            {detail ? (
+            {resultId ? (
               <button
                 type="button"
                 className="admin-inspect-prediction-button"
@@ -3318,14 +3386,14 @@ function PredictionDetailView({ type, detail, status, onClose, onRegeneratePast,
                 {inspectStatus === 'loading' ? 'Inspecting...' : 'Inspect'}
               </button>
             ) : null}
-            {type === 'past' && detail ? (
+            {canGeneratePast ? (
               <button
                 type="button"
                 className="admin-regenerate-past-button"
                 onClick={onRegeneratePast}
                 disabled={regeneratingPast}
               >
-                {regeneratingPast ? 'Regenerating...' : 'Regenerate Past'}
+                {regeneratingPast ? 'Generating...' : resultId ? 'Regenerate Past' : 'Generate Past'}
               </button>
             ) : null}
             <span className="admin-badge is-blue">Status: {statusLabel}</span>
@@ -3380,14 +3448,38 @@ function PredictionDetailView({ type, detail, status, onClose, onRegeneratePast,
                     <strong>{statusLabel}</strong>
                   </div>
                 </section>
-                <IdentityVideoTable rows={detail.identity_video || []} />
-                <PredictionDataTable rows={detail.prediction_data || []} />
-                <PredictionInspectPanel status={inspectStatus} result={inspectResult} />
+                {resultId ? (
+                  <>
+                    <IdentityVideoTable rows={detail.identity_video || []} />
+                    <PredictionDataTable
+                      rows={detail.prediction_data || []}
+                      type={type}
+                      onPlay={result.status === 'completed' ? (playlist) => setPlayback({ resultId, playlist }) : null}
+                    />
+                    <PredictionInspectPanel status={inspectStatus} result={inspectResult} />
+                  </>
+                ) : (
+                  <div className="admin-empty is-compact">No past prediction videos have been generated yet.</div>
+                )}
               </div>
             </div>
           </>
         ) : null}
       </div>
+      {status === 'ready' && playback?.resultId === resultId && playback?.playlist.length ? createPortal(
+        <PredictionPlayer
+          key={resultId}
+          playlist={playback.playlist}
+          predictionType={type}
+          predictionResultId={resultId}
+          loadPlaybackUrl={loadPlaybackUrl}
+          readOnly
+          completionTitle="Prediction Playback Complete"
+          completionButtonLabel="Back to Request Details"
+          onClose={() => setPlayback(null)}
+        />,
+        document.body,
+      ) : null}
     </section>
   )
 }
@@ -3607,10 +3699,42 @@ function IdentityVideoTable({ rows }) {
   )
 }
 
-function PredictionDataTable({ rows }) {
+function PredictionDataTable({ rows, type, onPlay }) {
+  const playbackGroup = (row, videoIds) => ({
+    video_ids: videoIds,
+    system_year_label: row.system_year != null ? String(row.system_year) : null,
+    age_label: row.age != null ? String(row.age) : null,
+    major_dasha: row.dasha === 'Not recorded' ? null : row.dasha,
+    dasha_year_label: row.dasha_period === 'Not recorded' ? null : row.dasha_period,
+  })
+  const playlist = onPlay ? buildPredictionPlaylist({
+    prediction_videos: rows.map((row) => playbackGroup(row, row.video_ids)),
+  }, type) : []
+
+  const renderVideoIds = (ids, row) => {
+    if (!onPlay || !ids?.length) return row.video_id || '-'
+
+    return ids.map((id, index) => (
+      <span key={id}>
+        {index > 0 ? ', ' : null}
+        <button
+          type="button"
+          className="admin-prediction-play-link"
+          aria-label={`Play video ${id}`}
+          onClick={() => onPlay(buildPredictionPlaylist({ prediction_videos: [playbackGroup(row, [id])] }, type))}
+        >
+          {id}
+        </button>
+      </span>
+    ))
+  }
+
   return (
     <ReportTable
       title="Prediction Data"
+      action={playlist.length ? (
+        <button type="button" className="admin-prediction-play-link" onClick={() => onPlay(playlist)}>Play all</button>
+      ) : null}
       empty="Detailed engine trace unavailable for this older result."
       columns={[
         ['age', 'Age / Range'],
@@ -3621,7 +3745,7 @@ function PredictionDataTable({ rows }) {
         ['sheet_name', 'Sheet'],
         ['excel_year', 'Excel Year'],
         ['excel_cell', 'Cell'],
-        ['video_id', 'Video ID'],
+        ['video_ids', 'Video ID', renderVideoIds],
         ['status_warning', 'Status / Warning'],
       ]}
       rows={rows}
@@ -3629,12 +3753,15 @@ function PredictionDataTable({ rows }) {
   )
 }
 
-function ReportTable({ title, columns, rows, empty }) {
+function ReportTable({ title, columns, rows, empty, action }) {
   const tableClassName = `admin-report-card ${title === 'Prediction Data' ? 'is-scroll-table' : ''}`
 
   return (
     <section className={tableClassName}>
-      <h4>{title}</h4>
+      <div className="admin-report-heading">
+        <h4>{title}</h4>
+        {action}
+      </div>
       {!rows.length ? <div className="admin-empty is-compact">{empty}</div> : (
         <div className="admin-table-wrap">
           <table className="admin-table admin-report-table">
@@ -3644,7 +3771,7 @@ function ReportTable({ title, columns, rows, empty }) {
             <tbody>
               {rows.map((row, index) => (
                 <tr key={`${title}-${index}`}>
-                  {columns.map(([key]) => <td key={key}>{row[key] ?? '-'}</td>)}
+                  {columns.map(([key, , render]) => <td key={key}>{render ? render(row[key], row) : row[key] ?? '-'}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -3655,19 +3782,26 @@ function ReportTable({ title, columns, rows, empty }) {
   )
 }
 
-function remedyAmountLabel(remedy, group) {
-  if (group === 'completed' && remedy.payment_status !== 'PAID' && !remedy.amount_minor) return 'Free'
+function remedyAmountLabel(remedy) {
+  if (remedy.status === 'COMPLETED' && remedy.payment_status !== 'PAID' && !remedy.amount_minor) return 'Free'
   if (!remedy.amount_minor) return '-'
 
   return formatMoney(remedy.amount_minor, remedy.currency)
 }
 
-function remedyStateLabel(remedy, group) {
-  if (group === 'completed') return 'Completed'
-  if (group === 'payment_received') return 'Payment Received'
-  if (remedy.payment_method === 'qr_online') return 'GPay QR'
+function isCancelledRemedy(remedy) {
+  return ['PAYMENT_CANCELLED', 'CANCELLED'].includes(remedy.status)
+}
 
-  return 'Gateway Pending'
+function remedyPaymentLabel(remedy) {
+  if (remedy.payment_status === 'PAID') return 'Payment Received'
+  if (isCancelledRemedy(remedy)) return 'Payment Cancelled'
+  return {
+    PENDING: 'Payment Pending',
+    FAILED: 'Payment Failed',
+    NOT_REQUIRED: 'Payment Not Required',
+    REFUNDED: 'Payment Refunded',
+  }[remedy.payment_status] || labelFromKey(remedy.payment_status || 'Unknown')
 }
 
 function completionLabel(remedy) {
@@ -3677,20 +3811,24 @@ function completionLabel(remedy) {
   return 'Manual'
 }
 
-function RemedyList({ remedies, group, counts, isLoading, isError, edits, selectedRemedyId, onGroupChange, onSelect, onClose, onChange, onSave, savingRemedyId }) {
+function RemedyList({ remedies, group, counts, pagination, isLoading, isError, edits, selectedRemedyId, onGroupChange, onPageChange, onSelect, onClose, onChange, onSave, savingRemedyId }) {
   const selectedRemedy = remedies.find((remedy) => remedy.id === selectedRemedyId) || null
   const [gridPaymentProofPreview, setGridPaymentProofPreview] = useState(null)
   const isCompletedGroup = group === 'completed'
-  const emptyMessage = isCompletedGroup
-    ? 'No completed Temple Remedies yet.'
-    : group === 'payment_received'
-      ? 'No Temple Remedy payments received yet.'
-      : 'No Temple Remedy payments pending.'
+  const emptyMessage = {
+    all: 'No Temple Remedy requests yet.',
+    payment_pending: 'No Temple Remedy payments pending.',
+    payment_received: 'No Temple Remedy payments received yet.',
+    completed: 'No completed Temple Remedies yet.',
+    cancelled: 'No cancelled Temple Remedy requests.',
+  }[group]
 
   const tabs = [
+    { id: 'all', label: 'All Requests', count: counts.all },
     { id: 'payment_pending', label: 'Payment Pending', count: counts.payment_pending },
     { id: 'payment_received', label: 'Payment Received', count: counts.payment_received },
     { id: 'completed', label: 'Completed', count: counts.completed },
+    { id: 'cancelled', label: 'Cancelled', count: counts.cancelled },
   ]
 
   const closeGridPaymentProof = () => {
@@ -3742,6 +3880,7 @@ function RemedyList({ remedies, group, counts, isLoading, isError, edits, select
             key={tab.id}
             type="button"
             className={group === tab.id ? 'is-active' : ''}
+            aria-pressed={group === tab.id}
             onClick={() => onGroupChange(tab.id)}
           >
             <span>{tab.label}</span>
@@ -3765,7 +3904,7 @@ function RemedyList({ remedies, group, counts, isLoading, isError, edits, select
               <th>Problem</th>
               <th>{isCompletedGroup ? 'Completion' : 'Status'}</th>
               <th>Amount</th>
-              <th>{group === 'payment_pending' ? 'Payment Proof' : 'Remedy'}</th>
+              <th>{group === 'payment_pending' ? 'Payment Proof' : group === 'all' ? 'Remedy / Proof' : 'Remedy'}</th>
               <th>{isCompletedGroup ? 'Completed On' : 'Submitted'}</th>
               <th>Action</th>
             </tr>
@@ -3775,7 +3914,7 @@ function RemedyList({ remedies, group, counts, isLoading, isError, edits, select
               <tr key={remedy.id} onClick={() => onSelect(remedy.id)}>
                 <td>
                   <strong>#{remedy.id}</strong>
-                  <span>{remedy.completion_method ? labelFromKey(remedy.completion_method) : 'Open request'}</span>
+                  <span>{remedy.remedy_option?.title || 'Temple Remedy'}</span>
                 </td>
                 <td>
                   <strong>{remedy.user?.name || 'User'}</strong>
@@ -3787,12 +3926,14 @@ function RemedyList({ remedies, group, counts, isLoading, isError, edits, select
                 </td>
                 <td className="admin-remedy-problem-cell">{remedy.problem_text}</td>
                 <td>
-                  <span className="admin-badge is-blue">{remedy.payment_status === 'PAID' ? 'Payment Received' : 'Payment Pending'}</span>
-                  {isCompletedGroup ? <small>{completionLabel(remedy)}</small> : null}
+                  <span className={`admin-badge ${isCancelledRemedy(remedy) ? 'is-muted' : 'is-blue'}`}>{labelFromKey(remedy.status)}</span>
+                  {(!isCancelledRemedy(remedy) || remedy.payment_status === 'PAID') && (
+                    <small>{isCompletedGroup ? completionLabel(remedy) : remedyPaymentLabel(remedy)}</small>
+                  )}
                 </td>
-                <td>{remedyAmountLabel(remedy, group)}</td>
+                <td>{remedyAmountLabel(remedy)}</td>
                 <td>
-                  {group === 'payment_pending' ? (
+                  {group === 'payment_pending' || (group === 'all' && remedy.manual_payment?.file_url && !remedy.remedy_file_path && !remedy.remedy_url) ? (
                     remedy.manual_payment?.file_url ? (
                       <button type="button" className="admin-row-action" onClick={(event) => openGridPaymentProof(event, remedy)}>
                         View Proof
@@ -3803,7 +3944,7 @@ function RemedyList({ remedies, group, counts, isLoading, isError, edits, select
                   ) : (
                     <>
                       <span className={`admin-badge ${remedy.remedy_file_path || remedy.remedy_url ? 'is-green' : 'is-muted'}`}>
-                        {remedyStateLabel(remedy, group)}
+                        {remedy.remedy_file_path || remedy.remedy_url ? 'Remedy Available' : 'No Remedy'}
                       </span>
                       {remedy.remedy_file_name ? <small>{fileKind(remedy.remedy_file_name, remedy.remedy_mime_type)}</small> : null}
                     </>
@@ -3816,6 +3957,14 @@ function RemedyList({ remedies, group, counts, isLoading, isError, edits, select
           </tbody>
         </table>
       </div>
+      ) : null}
+
+      {!isLoading && !isError && (pagination.last_page > 1 || pagination.page > 1) ? (
+        <nav className="admin-remedy-pagination" aria-label="Temple Remedy pages">
+          <button className="admin-row-action" type="button" disabled={pagination.page <= 1} onClick={() => onPageChange(pagination.page - 1)}>Previous</button>
+          <span>Page {pagination.page} of {pagination.last_page}</span>
+          <button className="admin-row-action" type="button" disabled={pagination.page >= pagination.last_page} onClick={() => onPageChange(pagination.page + 1)}>Next</button>
+        </nav>
       ) : null}
 
       {selectedRemedy ? (
@@ -3840,6 +3989,7 @@ function RemedyList({ remedies, group, counts, isLoading, isError, edits, select
 }
 
 function RemedyModal({ remedy, draft, onChange, onSave, onClose, isSaving }) {
+  const isCancelled = isCancelledRemedy(remedy)
   const isCompleted = draft.status === 'COMPLETED'
   const needsPreparedRemedy = isCompleted
   const isGatewayPaid = remedy.payment_method !== 'qr_online' && remedy.payment_status === 'PAID'
@@ -3949,7 +4099,7 @@ function RemedyModal({ remedy, draft, onChange, onSave, onClose, isSaving }) {
 
   return (
     <section className="admin-modal-overlay" role="dialog" aria-modal="true" aria-label="Temple remedy request details">
-      <form className="admin-modal admin-remedy-workspace" onSubmit={(event) => { event.preventDefault(); if (!isSaving) onSave(remedy.id) }}>
+      <form className="admin-modal admin-remedy-workspace" onSubmit={(event) => { event.preventDefault(); if (!isSaving && !isCancelled) onSave(remedy.id) }}>
         <header className="admin-modal-head">
           <div>
             <span>Request #{remedy.id}</span>
@@ -3994,11 +4144,11 @@ function RemedyModal({ remedy, draft, onChange, onSave, onClose, isSaving }) {
               </div>
               <div>
                 <span>Payment Status</span>
-                <strong>{remedy.payment_status === 'PAID' ? 'Payment Received' : 'Payment Pending'}</strong>
+                <strong>{remedyPaymentLabel(remedy)}</strong>
               </div>
               <div>
                 <span>Amount</span>
-                <strong>{remedyAmountLabel(remedy, 'payment_received')}</strong>
+                <strong>{remedyAmountLabel(remedy)}</strong>
               </div>
               {isQrPayment ? (
                 <div className="admin-payment-proof-cell">
@@ -4012,7 +4162,7 @@ function RemedyModal({ remedy, draft, onChange, onSave, onClose, isSaving }) {
               ) : null}
             </section>
 
-            <div className={`admin-remedy-form is-modal-form ${needsPreparedRemedy ? 'has-remedy-fields' : ''}`}>
+            {!isCancelled && <div className={`admin-remedy-form is-modal-form ${needsPreparedRemedy ? 'has-remedy-fields' : ''}`}>
               {needsPreparedRemedy ? (
                 <>
                   <label className="is-wide">
@@ -4037,33 +4187,39 @@ function RemedyModal({ remedy, draft, onChange, onSave, onClose, isSaving }) {
                 Remedy Details (optional)
                 <textarea disabled={isSaving} value={draft.admin_note} onChange={(event) => onChange(remedy.id, 'admin_note', event.target.value)} rows="5" placeholder="Optional details that will be shown in My Account and emailed to the user." />
               </label>
-            </div>
+            </div>}
           </div>
 
           <AstrologyPanel state={astrologyState} onRetry={loadAstrology} />
         </div>
 
         <footer className="admin-modal-actions">
-          <label className="admin-footer-status-control">
-            Status
-            <select disabled={isSaving} value={draft.status} onChange={(event) => onChange(remedy.id, 'status', event.target.value)}>
-              {availableStatusOptions.map((option) => <option key={option} value={option}>{labelFromKey(option)}</option>)}
-            </select>
-          </label>
-          {!isGatewayPaid && isQrPayment ? (
-            <label className="admin-footer-status-control">
-              Payment
-              <select disabled={isSaving || isCompleted} value={draft.payment_status} onChange={(event) => onChange(remedy.id, 'payment_status', event.target.value)}>
-                <option value="PENDING">Payment Pending</option>
-                <option value="PAID">Payment Received</option>
-              </select>
-            </label>
-          ) : null}
-          <button type="button" disabled={isSaving} onClick={onClose}>Cancel</button>
-          <button type="submit" disabled={isSaving}>
-            {isSaving ? <span className="admin-save-spinner" aria-hidden="true" /> : null}
-            {isSaving ? 'Saving Remedy...' : 'Save Remedy'}
-          </button>
+          {isCancelled ? (
+            <button type="button" onClick={onClose}>Close</button>
+          ) : (
+            <>
+              <label className="admin-footer-status-control">
+                Status
+                <select disabled={isSaving} value={draft.status} onChange={(event) => onChange(remedy.id, 'status', event.target.value)}>
+                  {availableStatusOptions.map((option) => <option key={option} value={option}>{labelFromKey(option)}</option>)}
+                </select>
+              </label>
+              {!isGatewayPaid && isQrPayment ? (
+                <label className="admin-footer-status-control">
+                  Payment
+                  <select disabled={isSaving || isCompleted} value={draft.payment_status} onChange={(event) => onChange(remedy.id, 'payment_status', event.target.value)}>
+                    <option value="PENDING">Payment Pending</option>
+                    <option value="PAID">Payment Received</option>
+                  </select>
+                </label>
+              ) : null}
+              <button type="button" disabled={isSaving} onClick={onClose}>Cancel</button>
+              <button type="submit" disabled={isSaving}>
+                {isSaving ? <span className="admin-save-spinner" aria-hidden="true" /> : null}
+                {isSaving ? 'Saving Remedy...' : 'Save Remedy'}
+              </button>
+            </>
+          )}
         </footer>
       </form>
       {isPaymentProofOpen ? (

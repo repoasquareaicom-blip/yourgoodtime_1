@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { createTempleRemedyOrder, loadRazorpayScript, verifyRazorpayPayment } from '../../services/paymentService'
+import { createTempleRemedyOrder, loadRazorpayScript, openRazorpayCheckout, verifyRazorpayPayment } from '../../services/paymentService'
 import { cancelTempleRemedyPayment, fetchTempleRemedyConfig, submitTempleRemedy } from '../../services/templeRemedyService'
+import { trackEvent } from '../../utils/analytics'
 
 function formatMoney(amountMinor, currency = 'INR') {
   return new Intl.NumberFormat('en-IN', {
@@ -160,7 +161,7 @@ function TempleRemedyModal({
         return
       }
 
-      const razorpay = new window.Razorpay({
+      openRazorpayCheckout({
         key: checkout.razorpay_key_id,
         amount: checkout.remedy?.amount_minor,
         currency: checkout.remedy?.currency || remedy.currency || 'INR',
@@ -197,7 +198,6 @@ function TempleRemedyModal({
         theme: { color: '#ff9d2e' },
       })
 
-      razorpay.open()
       setStatus('Complete the payment in the secure checkout.')
     } catch (submitError) {
       setError(submitError?.response?.data?.message || 'We could not submit your Temple Remedy request right now.')
@@ -306,7 +306,7 @@ function TempleRemedyModal({
               <div className="talk-qr-payment">
                 <div className="talk-qr-box">
                   <span>Scan this QR code to pay</span>
-                  {selectedPaymentMethod?.qr_image_url ? <img src={selectedPaymentMethod.qr_image_url} alt="Temple Remedy GPay QR code" /> : <strong>No QR code is available right now.</strong>}
+                  {selectedPaymentMethod?.qr_image_url ? <img src={selectedPaymentMethod.qr_image_url} alt="Temple Remedy GPay QR code" onLoad={() => trackEvent('payment_qr_viewed')} /> : <strong>No QR code is available right now.</strong>}
                 </div>
                 <div className="talk-manual-proof-grid temple-remedy-proof-grid">
                   <label>

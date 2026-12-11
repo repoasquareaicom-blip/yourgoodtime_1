@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AuthPanel from './AuthPanel'
 import AuthenticationLoader from './AuthenticationLoader'
 import PredictionPlayer from './PredictionPlayer'
@@ -12,6 +12,7 @@ import {
   fetchFutureQrPaymentStatus,
   loadRazorpayScript,
   verifyRazorpayPayment,
+  openRazorpayCheckout,
 } from '../../services/paymentService'
 import { buildPredictionPlaylist, fetchPredictionResult, fetchStoredPredictionResult } from '../../services/predictionResultService'
 import { loadPredictionSession } from '../../services/predictionSessionService'
@@ -19,6 +20,16 @@ import { getUser, isLoggedIn } from '../../utils/auth'
 import './FuturePurchaseModal.css'
 
 const pendingIntentKey = 'ygt-pending-purchase'
+
+function periodLabel(start, end) {
+  if (start == null || start === '') return ''
+  return end == null || end === '' || String(start) === String(end) ? String(start) : `${start}–${end}`
+}
+
+function ageLabel(start, end) {
+  const period = periodLabel(start, end)
+  return period ? `${period.includes('–') ? 'Ages' : 'Age'} ${period}` : ''
+}
 
 function savePendingFuturePurchase(productId) {
   try {
@@ -48,13 +59,16 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
   const [access, setAccess] = useState(null)
   const [futureResult, setFutureResult] = useState(null)
   const [futurePlaylist, setFuturePlaylist] = useState([])
+  const [playbackReturnStage, setPlaybackReturnStage] = useState('ready')
   const [isPaying, setIsPaying] = useState(false)
   const [paymentSettings, setPaymentSettings] = useState(null)
   const [manualPayment, setManualPayment] = useState(null)
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('')
   const orderInFlightRef = useRef(false)
+  const closeButtonRef = useRef(null)
   const user = getUser()
-  const predictionSession = useMemo(() => loadPredictionSession(), [stage])
+  const predictionSession = loadPredictionSession()
+  const isOrderView = ['accessSummary', 'checkout', 'paymentMethod'].includes(stage)
 
   useEffect(() => {
     if (resumePayment) {
@@ -103,6 +117,10 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = previousOverflow }
   }, [stage])
+
+  useEffect(() => {
+    if (isOrderView) closeButtonRef.current?.focus({ preventScroll: true })
+  }, [isOrderView])
 
   const closeFlow = () => {
     clearPendingFuturePurchase()
@@ -210,11 +228,18 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
         type: 'future',
       })
       const playlist = buildPredictionPlaylist(result, 'future')
+      if (!playlist.some((group) => group.type === 'PREDICTION')) {
+        setStage(stage)
+        setError('Your purchased videos are currently unavailable to watch.')
+        return
+      }
       setFutureResult(result)
       setFuturePlaylist(playlist)
+      setPlaybackReturnStage(stage)
       setStage('playing')
     } catch {
-      await prepareFuturePrediction()
+      setStage(stage)
+      setError('We could not open your purchased videos. Please try again.')
     }
   }
 
@@ -252,7 +277,7 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
         ...(user?.phone_e164 ? { contact: user.phone_e164 } : {}),
       }
 
-      const razorpay = new window.Razorpay({
+      openRazorpayCheckout({
         key: checkout.razorpay_key_id,
         amount: checkout.product.amount_minor,
         currency: checkout.product.currency,
@@ -289,7 +314,6 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
         },
       })
 
-      razorpay.open()
       setStage('checkoutOpen')
     } catch (paymentError) {
       if (paymentError?.response?.status === 409) {
@@ -364,7 +388,7 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
     return (
       <PredictionPlayer
         playlist={futurePlaylist}
-        onClose={() => setStage('ready')}
+        onClose={() => setStage(playbackReturnStage)}
         completionTitle="Your Future Reading Is Complete"
         predictionRequestAccess={{
           predictionRequestId: predictionSession?.predictionRequestId,
@@ -372,7 +396,7 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
         }}
         predictionResultId={futureResult?.result_id}
         predictionType="future"
-        onComplete={() => setStage('ready')}
+        onComplete={() => setStage(playbackReturnStage)}
       />
     )
   }
@@ -380,6 +404,18 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
   const activeProduct = access?.product || product
   const nextPurchase = access?.next_purchase
   const isAccessSummary = stage === 'accessSummary'
+  const hasPurchased = access?.has_purchased_future || access?.future_prediction_enabled
+  const offerYears = periodLabel(nextPurchase?.start_year, nextPurchase?.end_year)
+  const offerAges = ageLabel(nextPurchase?.start_age, nextPurchase?.end_age)
+  const offerAction = offerYears ? `Buy ${offerYears} Prediction` : 'Buy Future Prediction'
+  const hasOpenPayment = ['AWAITING_SUBMISSION', 'PENDING'].includes(manualPayment?.status)
+  const paymentYears = periodLabel(manualPayment?.period?.next_start_year, manualPayment?.period?.next_end_year)
+  const pendingAction = manualPayment?.status === 'PENDING' ? 'View Payment Status' : 'Resume Payment'
+  const payable = hasOpenPayment
+    ? manualPayment.amount_minor != null && manualPayment.currency
+      ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: manualPayment.currency }).format(manualPayment.amount_minor / 100)
+      : ''
+    : activeProduct?.display_price
   const isBusy = ['loadingProduct', 'checkingAccess', 'creatingOrder', 'verifyingPayment', 'preparingFuture', 'loadingFuture', 'checkoutOpen'].includes(stage)
   const paymentAvailability = futurePaymentAvailability(paymentSettings)
 
@@ -404,16 +440,17 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
       className="future-purchase-overlay future-purchase-fullscreen"
       role="dialog"
       aria-modal="true"
-      aria-label={isAccessSummary ? 'Purchased Future Predictions' : 'Future Prediction purchase'}
+      aria-label="Future Prediction purchase"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
+          if (isOrderView) closeFlow()
         }
       }}
     >
-      <div className={isAccessSummary ? 'future-purchase-panel future-access-panel' : 'future-purchase-panel'}>
-        <button type="button" className="future-payment-close" onClick={closeFlow} aria-label={t('close')}>?</button>
+      <div className={isOrderView ? 'future-purchase-panel future-access-panel' : 'future-purchase-panel'}>
+        <button ref={closeButtonRef} type="button" className="future-payment-close" onClick={closeFlow} aria-label={t('close')}>×</button>
         {stage === 'auth' ? (
           <AuthPanel initialMode="register" onAuthenticated={handleAuthenticated} onClose={() => setStage('product')} />
         ) : null}
@@ -472,45 +509,43 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
 
             {isAccessSummary ? (
               <>
-                <h2>Purchased Future Predictions</h2>
-                {access?.purchased_blocks?.length ? (
-                  <ul className="future-purchased-list" aria-label="Purchased periods" role="list">
-                    {access.purchased_blocks.map((block) => (
-                      <li className="future-purchased-block" key={block.entitlement_id}>
-                        <strong>{block.start_year === block.end_year ? block.start_year : `${block.start_year}-${block.end_year}`}</strong>
-                        <span>{block.start_age === block.end_age ? `Age ${block.start_age}` : `Ages ${block.start_age}-${block.end_age}`}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {nextPurchase?.can_purchase ? (
-                  <div className="future-next-period">
-                    <div>
-                      <span>Next period</span>
-                      <strong>
-                        {nextPurchase.start_year === nextPurchase.end_year
-                          ? `${nextPurchase.start_year} (Age ${nextPurchase.start_age})`
-                          : `${nextPurchase.start_year}-${nextPurchase.end_year} (Ages ${nextPurchase.start_age}-${nextPurchase.end_age})`}
-                      </strong>
-                    </div>
-                    {activeProduct?.display_price ? (
-                      <div>
-                        <span>Price</span>
-                        <strong>{activeProduct.display_price}</strong>
-                      </div>
+                <h2>Future Predictions</h2>
+                <div className="future-access-grid">
+                  <section className="future-access-card">
+                    <h3>Your purchased predictions</h3>
+                    {access?.purchased_blocks?.length ? (
+                      <ul className="future-purchased-list" aria-label="Purchased prediction years" role="list">
+                        {access.purchased_blocks.map((block) => (
+                          <li className="future-purchased-block" key={block.entitlement_id}>
+                            <strong>{periodLabel(block.start_year, block.end_year)}</strong>
+                            <span>{ageLabel(block.start_age, block.end_age)}</span>
+                          </li>
+                        ))}
+                      </ul>
                     ) : null}
-                  </div>
-                ) : (
-                  <p>{nextPurchase?.message || 'No new supported future years are available right now.'}</p>
-                )}
-                {error ? <p className="future-purchase-error">{error}</p> : null}
-                <div className="future-purchase-actions">
-                  <button type="button" onClick={closeFlow}>Close</button>
-                  {access?.future_result_ready && <button type="button" aria-label="Watch purchased predictions" onClick={openExistingFuture}>Watch</button>}
-                  {nextPurchase?.can_purchase ? (
-                    <button type="button" disabled={isPaying} onClick={continueToPayment}>Buy Next</button>
-                  ) : null}
+                    {access?.future_result_ready ? (
+                      <button type="button" className="future-access-button" onClick={openExistingFuture}>Watch Purchased Videos</button>
+                    ) : <p>Your purchased videos are currently unavailable to watch.</p>}
+                  </section>
+                  <section className="future-access-card future-access-card--offer">
+                    <h3>{hasOpenPayment ? 'Your payment request' : 'Available to purchase'}</h3>
+                    {hasOpenPayment ? (
+                      <>
+                        {paymentYears && <strong className="future-offer-years">{paymentYears}</strong>}
+                        <FutureManualPaymentStatus payment={manualPayment} />
+                        <button type="button" className="future-access-button is-primary" onClick={continueToPayment}>{pendingAction}</button>
+                      </>
+                    ) : nextPurchase?.can_purchase && activeProduct ? (
+                      <>
+                        <strong className="future-offer-years">{offerYears || 'Future Prediction'}</strong>
+                        {offerAges && <p>{offerAges}</p>}
+                        {payable && <div className="future-offer-price"><span>Total payable</span><strong>{payable}</strong></div>}
+                        <button type="button" className="future-access-button is-primary" disabled={isPaying} onClick={continueToPayment}>{offerAction}</button>
+                      </>
+                    ) : <p>{nextPurchase?.message || 'No new future prediction years are available right now.'}</p>}
+                  </section>
                 </div>
+                {error ? <p className="future-purchase-error" role="alert">{error}</p> : null}
               </>
             ) : null}
 
@@ -522,20 +557,15 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
                   <strong>{activeProduct?.title || activeProduct?.name || 'Future Prediction'}</strong>
                   <span>Prediction period</span>
                   <strong>
-                    {access?.next_purchase?.start_year
-                      ? access.next_purchase.start_year === access.next_purchase.end_year
-                        ? `${access.next_purchase.start_year} (Age ${access.next_purchase.start_age})`
-                        : `${access.next_purchase.start_year}-${access.next_purchase.end_year} (Ages ${access.next_purchase.start_age}-${access.next_purchase.end_age})`
-                      : activeProduct?.duration_label || 'Configured future duration'}
+                    {hasOpenPayment ? paymentYears || 'Your payment request' : [offerYears, offerAges].filter(Boolean).join(' · ') || activeProduct?.duration_label || 'Configured future duration'}
                   </strong>
-                  <span>Total payable</span>
-                  <strong>{activeProduct?.display_price || 'Loading...'}</strong>
+                  {payable && <><span>Total payable</span><strong>{payable}</strong></>}
                 </div>
                 {error ? <p className="future-purchase-error">{error}</p> : null}
                 {manualPayment ? <FutureManualPaymentStatus payment={manualPayment} /> : null}
                 <div className="future-purchase-actions">
-                  <button type="button" onClick={() => setStage('product')}>Back</button>
-                  <button type="button" disabled={isPaying} onClick={continueToPayment}>Proceed to Payment</button>
+                  <button type="button" onClick={() => setStage(hasPurchased ? 'accessSummary' : 'product')}>Back</button>
+                  <button type="button" disabled={isPaying} onClick={continueToPayment}>{hasOpenPayment ? pendingAction : offerAction}</button>
                 </div>
               </>
             ) : null}
@@ -543,7 +573,7 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
             {!isBusy && stage === 'paymentMethod' ? (
               <>
                 <h2>Choose Payment Method</h2>
-                <p>Select how you would like to pay for your Future Prediction.</p>
+                <p>{offerYears ? `Select how to pay for your ${offerYears} Future Prediction.` : 'Select how to pay for your Future Prediction.'}</p>
                 <div className="future-payment-method-grid">
                   {paymentAvailability.gateway ? (
                     <button type="button" className={selectedPaymentMethod === 'payment_gateway' ? 'is-selected' : ''} onClick={() => setSelectedPaymentMethod('payment_gateway')}>
@@ -561,7 +591,7 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
                 {manualPayment ? <FutureManualPaymentStatus payment={manualPayment} /> : null}
                 {error ? <p className="future-purchase-error">{error}</p> : null}
                 <div className="future-purchase-actions">
-                  <button type="button" onClick={() => setStage('checkout')}>Back</button>
+                  <button type="button" onClick={() => setStage(hasPurchased ? 'accessSummary' : 'checkout')}>Back</button>
                   <button
                     type="button"
                     disabled={isPaying || !selectedPaymentMethod}
@@ -587,7 +617,7 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
                 <div className="future-purchase-actions">
                   <button type="button" onClick={closeFlow}>Later</button>
                   <button type="button" onClick={access?.future_result_ready ? openExistingFuture : prepareFuturePrediction}>
-                    Continue to Future
+                    {access?.future_result_ready ? 'Watch Purchased Videos' : 'Prepare Future Prediction'}
                   </button>
                 </div>
               </>
@@ -599,7 +629,7 @@ function FuturePurchaseModal({ onClose, onNeedBirthDetails, onUpdated, resumePay
                 <p>Your personalised future journey has been prepared.</p>
                 <div className="future-purchase-actions">
                   <button type="button" onClick={closeFlow}>Later</button>
-                  <button type="button" onClick={() => setStage('playing')}>Watch Future Prediction</button>
+                  <button type="button" onClick={() => { setPlaybackReturnStage('ready'); setStage('playing') }}>Watch Future Prediction</button>
                 </div>
               </>
             ) : null}

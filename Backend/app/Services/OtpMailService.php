@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\OtpMail;
+use App\Models\OtpRecord;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -47,6 +48,10 @@ class OtpMailService extends BaseService
     public function contentForPurpose(string $purpose): array
     {
         return match ($purpose) {
+            OtpRecord::PURPOSE_ADMIN_PIN_SETUP => [
+                'subject' => 'Verify Your Admin Email - Your Good Time',
+                'message' => 'Enter this one-time code to verify your admin email and set your PIN.',
+            ],
             'signup' => [
                 'subject' => 'Verify Your Account - Your Good Time',
                 'message' => 'Use this OTP to verify your account and continue your Your Good Time journey.',

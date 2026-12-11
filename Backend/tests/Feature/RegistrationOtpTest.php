@@ -166,11 +166,11 @@ class RegistrationOtpTest extends TestCase
         ])->assertOk();
 
         $record = OtpRecord::query()->firstOrFail();
-        $record->forceFill(['otp_hash' => Hash::make('123456')])->save();
+        $record->forceFill(['otp_hash' => Hash::make('0123')])->save();
 
         $this->postJson('/api/auth/verify-otp', [
             'email' => 'new@example.com',
-            'otp' => '123456',
+            'otp' => '0123',
             'purpose' => 'signup',
             'password' => 'secret123',
             'password_confirmation' => 'secret123',
@@ -193,7 +193,7 @@ class RegistrationOtpTest extends TestCase
 
         $this->postJson('/api/auth/verify-otp', [
             'email' => 'person@example.com',
-            'otp' => '123456',
+            'otp' => '0123',
             'purpose' => 'signup',
         ])
             ->assertUnprocessable()
@@ -209,7 +209,7 @@ class RegistrationOtpTest extends TestCase
 
         $this->postJson('/api/auth/validate-otp', [
             'email' => 'person@example.com',
-            'otp' => '123456',
+            'otp' => '0123',
             'purpose' => 'signup',
         ])
             ->assertOk()
@@ -230,7 +230,7 @@ class RegistrationOtpTest extends TestCase
 
         $this->postJson('/api/auth/validate-otp', [
             'email' => 'person@example.com',
-            'otp' => '222222',
+            'otp' => '2222',
             'purpose' => 'signup',
         ])
             ->assertUnprocessable()
@@ -247,7 +247,7 @@ class RegistrationOtpTest extends TestCase
     {
         $record = $this->createRegistrationOtp();
 
-        $this->postJson('/api/auth/verify-otp', $this->verifyPayload(['otp' => '222222']))
+        $this->postJson('/api/auth/verify-otp', $this->verifyPayload(['otp' => '2222']))
             ->assertUnprocessable()
             ->assertExactJson([
                 'success' => false,
@@ -523,7 +523,7 @@ class RegistrationOtpTest extends TestCase
     {
         return array_merge([
             'email' => 'person@example.com',
-            'otp' => '123456',
+            'otp' => '0123',
             'purpose' => 'signup',
             'password' => 'secret123',
             'password_confirmation' => 'secret123',
@@ -535,7 +535,7 @@ class RegistrationOtpTest extends TestCase
         return OtpRecord::query()->create(array_merge([
             'email' => 'person@example.com',
             'purpose' => 'signup',
-            'otp_hash' => Hash::make('123456'),
+            'otp_hash' => Hash::make('0123'),
             'expires_at' => now()->addMinutes(5),
             'used_at' => null,
             'pending_payload' => $this->pendingPayload(),

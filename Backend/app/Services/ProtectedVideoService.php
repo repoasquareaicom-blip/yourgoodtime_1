@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AdminUser;
 use App\Models\PredictionEntitlement;
 use App\Models\PredictionRequest;
 use App\Models\PredictionResult;
@@ -67,6 +68,37 @@ class ProtectedVideoService
         }
 
         $videoRole = $requestedRole ?? $this->roleForVideoId($result->result_payload ?? [], $videoId);
+
+        return $this->playbackPayload($predictionRequest, $result, $videoId, $videoRole, $language, ['uid' => $user->id]);
+    }
+
+    public function createAdminRequestPlaybackPayload(
+        AdminUser $admin,
+        PredictionRequest $predictionRequest,
+        PredictionResult $result,
+        array $input,
+    ): array {
+        $videoId = $this->normalizeVideoId($input['video_id']);
+        $videoRole = 'PREDICTION';
+        $language = $this->normalizeLanguage($input['language']);
+
+        if (! $admin->is_active || $result->prediction_request_id !== $predictionRequest->id
+            || $result->status !== 'completed' || ! $this->resultContainsVideoId($result, $videoId, $videoRole)) {
+            throw new RuntimeException('This prediction video is unavailable.');
+        }
+
+        return $this->playbackPayload($predictionRequest, $result, $videoId, $videoRole, $language, ['admin_id' => $admin->id]);
+    }
+
+    private function playbackPayload(
+        PredictionRequest $predictionRequest,
+        PredictionResult $result,
+        string $videoId,
+        string $videoRole,
+        string $language,
+        array $viewer,
+    ): array {
+        $predictionType = $result->prediction_type;
         $filenameResolution = $this->filenameResolutionForVideoId($videoId, $videoRole, $language);
         $filename = $filenameResolution['filename'];
         $debugPayload = [
@@ -98,7 +130,7 @@ class ProtectedVideoService
 
         $expiresAt = now()->addSeconds(max(60, (int) config('video.token_ttl_seconds', 600)));
         $token = Crypt::encryptString(json_encode([
-            'uid' => $user->id,
+            ...$viewer,
             'prediction_request_id' => $predictionRequest->id,
             'prediction_result_id' => $result->id,
             'prediction_type' => $predictionType,

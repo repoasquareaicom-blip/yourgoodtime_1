@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class OtpRecord extends Model
 {
+    public const PURPOSE_ADMIN_PIN_SETUP = 'admin_pin_setup';
+
     protected $fillable = [
         'email',
         'purpose',

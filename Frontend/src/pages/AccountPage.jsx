@@ -6,12 +6,13 @@ import FuturePurchaseModal from '../components/common/FuturePurchaseModal'
 import HeaderAuthActions from '../components/common/HeaderAuthActions'
 import PrimaryNav from '../components/common/PrimaryNav'
 import PredictionPlayer from '../components/common/PredictionPlayer'
+import { trackEvent } from '../utils/analytics'
 import TempleRemedyModal from '../components/common/TempleRemedyModal'
 import TalkToAstrologerModal from '../components/common/TalkToAstrologerModal'
 import ygtLogo from '../assets/yt-logo.png'
 import { clearMyAccountPredictionCache, fetchMyAccountPredictions } from '../services/myAccountService'
 import { fetchAdminAccountPrediction, fetchAdminPredictionPlaybackUrl, fetchAdminUserAccount } from '../services/adminService'
-import { createAppointmentOrder, createTempleRemedyOrder, loadRazorpayScript, verifyRazorpayPayment } from '../services/paymentService'
+import { createAppointmentOrder, createTempleRemedyOrder, loadRazorpayScript, openRazorpayCheckout, verifyRazorpayPayment } from '../services/paymentService'
 import { buildPredictionPlaylist, fetchPredictionResult, fetchStoredPredictionResult } from '../services/predictionResultService'
 import { clearPredictionSession, savePredictionSession } from '../services/predictionSessionService'
 import { cancelTempleRemedyPayment, fetchTempleRemedyFile, submitTempleRemedyFeedback } from '../services/templeRemedyService'
@@ -717,6 +718,11 @@ function AccountPage({ previewUserId = null }) {
     setFuturePurchaseOpen(true)
   }
 
+  const unlockFuturePrediction = () => {
+    trackEvent('unlock_future_clicked')
+    openFuturePurchase()
+  }
+
   const updateFuturePurchase = (payment) => {
     if (payment?.status !== 'AWAITING_SUBMISSION' && payment?.status !== 'PENDING') {
       loadHistory({ force: true, background: true })
@@ -816,7 +822,7 @@ function AccountPage({ previewUserId = null }) {
         return
       }
 
-      const razorpay = new window.Razorpay({
+      openRazorpayCheckout({
         key: checkout.razorpay_key_id,
         amount: checkout.remedy?.amount_minor,
         currency: checkout.remedy?.currency || remedyRequest.currency || 'INR',
@@ -855,7 +861,6 @@ function AccountPage({ previewUserId = null }) {
         },
       })
 
-      razorpay.open()
     } catch (paymentError) {
       setActionMessage(paymentError?.response?.data?.message || 'Payment could not be started. Please try again.')
       setPayingRemedyId(null)
@@ -878,7 +883,7 @@ function AccountPage({ previewUserId = null }) {
         return
       }
 
-      const razorpay = new window.Razorpay({
+      openRazorpayCheckout({
         key: checkout.razorpay_key_id,
         amount: checkout.appointment?.amount_minor,
         currency: checkout.appointment?.currency || appointment.currency || 'INR',
@@ -915,7 +920,6 @@ function AccountPage({ previewUserId = null }) {
         },
       })
 
-      razorpay.open()
     } catch (paymentError) {
       setActionMessage(paymentError?.response?.data?.message || 'Payment could not be started. Please try again.')
       setPayingAppointmentId(null)
@@ -970,6 +974,7 @@ function AccountPage({ previewUserId = null }) {
           {isPreview ? (
             <div className="account-preview-header">
               <span>Read-only admin preview</span>
+              <Link to={`/admin/payment-transactions?user_id=${previewUserId}`}>Payment History</Link>
               <Link to="/admin">Back to Users</Link>
             </div>
           ) : <HeaderAuthActions />}
@@ -1028,7 +1033,7 @@ function AccountPage({ previewUserId = null }) {
                   disabled={(isPreview && !firstWatchableFuture) || Boolean(isPreparing) || isLoading}
                   onAction={() => firstWatchableFuture || (!resumePayment && firstPreparableFuture)
                     ? openPredictionPlayer({ type: 'future', watch: futureActionRange.watch, entitlementId: futureActionRange.entitlement_id })
-                    : openFuturePurchase()}
+                    : resumePayment ? openFuturePurchase() : unlockFuturePrediction()}
                   note={pendingPayment ? t('pending')
                     : preparingFuture ? t('preparing')
                       : history?.future?.purchased || resumePayment ? null : history?.future?.next_purchase?.message}
@@ -1040,7 +1045,7 @@ function AccountPage({ previewUserId = null }) {
                           label: 'Unlock Next Future Prediction',
                           years: nextFutureYearsLabel,
                           disabled: isPreview || isLoading,
-                          onClick: openFuturePurchase,
+                          onClick: unlockFuturePrediction,
                         }
                       : null}
                 />

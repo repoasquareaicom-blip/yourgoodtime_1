@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import HeaderAuthActions from '../components/common/HeaderAuthActions'
 import PrimaryNav from '../components/common/PrimaryNav'
+import { AnalyticsSettings } from '../components/common/Analytics'
 import ygtLogo from '../assets/yt-logo.png'
 import {
   getLanguageByCode,
@@ -88,7 +89,7 @@ function SettingsPage() {
                 <button
                   key={language.code}
                   type="button"
-                  className={`settings-language-option ${selectedLanguage === language.code ? 'is-selected' : ''}`}
+                  className={`settings-option ${selectedLanguage === language.code ? 'is-selected' : ''}`}
                   onClick={() => handleLanguageSelect(language)}
                 >
                   <span>{language.name}</span>
@@ -97,6 +98,7 @@ function SettingsPage() {
               ))}
             </div>
           </article>
+          <AnalyticsSettings />
         </section>
 
         <PrimaryNav />

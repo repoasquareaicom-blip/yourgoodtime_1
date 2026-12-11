@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   dateOfBirthEligibilityError,
   dateYearsAgo,
+  formatCalendarDate,
   from24HourTime,
   isAtLeastMinimumSignupAge,
   MIN_SIGNUP_AGE,
@@ -11,6 +12,13 @@ import {
 } from './birthDetails.js'
 
 const today = new Date(2026, 8, 16)
+
+test('formats a date-only birthday with a three-letter month and no timezone shift', () => {
+  assert.equal(formatCalendarDate('1997-09-03'), '03-Sep-1997')
+  assert.equal(formatCalendarDate('2000-02-29'), '29-Feb-2000')
+  assert.equal(formatCalendarDate('2001-02-29'), '—')
+  assert.equal(formatCalendarDate(null), '—')
+})
 
 test('max selectable DOB is exactly 16 years ago', () => {
   assert.equal(MIN_SIGNUP_AGE, 16)

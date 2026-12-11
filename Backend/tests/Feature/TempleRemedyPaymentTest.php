@@ -268,29 +268,62 @@ class TempleRemedyPaymentTest extends TestCase
             'is_active' => true,
         ]);
         $user = User::factory()->create();
+        $closedCheckout = $this->templeRemedy($user, [
+            'status' => 'PAYMENT_PENDING',
+            'payment_method_code' => 'payment_gateway',
+            'payment_status' => 'PENDING',
+        ]);
+        $cancelled = $this->templeRemedy($user, ['status' => 'CANCELLED', 'payment_status' => 'PENDING']);
+        $this->actingAs($user, 'sanctum')->postJson('/api/temple-remedies/'.$closedCheckout->id.'/cancel-payment')->assertOk();
+
+        $url = '/api/admin/temple-remedies?group=';
+        $this->actingAs($admin, 'sanctum')->getJson('/api/admin/overview')
+            ->assertOk()->assertJsonPath('data.cards.temple_remedies', 2);
+        $all = $this->getJson($url.'all')
+            ->assertOk()
+            ->assertJsonPath('counts.all', 2)
+            ->assertJsonPath('counts.cancelled', 2)
+            ->assertJsonPath('counts.payment_pending', 0)
+            ->assertJsonPath('counts.payment_received', 0)
+            ->assertJsonPath('counts.completed', 0);
+        $this->assertEqualsCanonicalizing([$closedCheckout->id, $cancelled->id], collect($all->json('data'))->pluck('id')->all());
+
         $received = $this->templeRemedy($user, ['status' => 'RECEIVED']);
-        $reviewing = $this->templeRemedy($user, ['status' => 'REVIEWING']);
-        $paymentPending = $this->templeRemedy($user, ['status' => 'PAYMENT_PENDING']);
-        $completed = $this->templeRemedy($user, ['status' => 'COMPLETED']);
+        $paymentPending = $this->templeRemedy($user, ['status' => 'PAYMENT_PENDING', 'payment_status' => 'PENDING']);
+        $paymentReceived = $this->templeRemedy($user, ['status' => 'PAYMENT_PENDING', 'payment_status' => 'PAID']);
+        $completed = $this->templeRemedy($user, ['status' => 'COMPLETED', 'payment_status' => 'PAID']);
 
-        $pendingResponse = $this->actingAs($admin, 'sanctum')
-            ->getJson('/api/admin/temple-remedies?group=pending')
+        $this->getJson($url.'all')->assertOk()->assertJsonPath('counts.all', 6)->assertJsonCount(6, 'data')
+            ->assertJsonFragment(['id' => $received->id, 'status' => 'RECEIVED']);
+        $this->getJson($url.'payment_pending')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $paymentPending->id);
+        $this->getJson($url.'payment_received')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $paymentReceived->id);
+        $this->getJson($url.'completed')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $completed->id);
+        $closed = $this->getJson($url.'cancelled')->assertOk()->assertJsonCount(2, 'data');
+        $this->assertEqualsCanonicalizing([$closedCheckout->id, $cancelled->id], collect($closed->json('data'))->pluck('id')->all());
+    }
+
+    public function test_admin_can_browse_every_temple_remedy_counted_in_the_dashboard(): void
+    {
+        $admin = AdminUser::query()->create([
+            'name' => 'Admin',
+            'email' => 'admin@example.com',
+            'password' => Hash::make('secret123'),
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create();
+        TempleRemedyRequest::query()->insert(array_fill(0, 101, [
+            'user_id' => $user->id,
+            'problem_text' => 'Temple Remedy request',
+            'submitted_at' => now(),
+        ]));
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/temple-remedies?group=all&page=2')
             ->assertOk()
-            ->assertJsonPath('counts.pending', 3)
-            ->assertJsonPath('counts.completed', 1);
-
-        $this->assertEqualsCanonicalizing(
-            [$received->id, $reviewing->id, $paymentPending->id],
-            collect($pendingResponse->json('data'))->pluck('id')->all()
-        );
-
-        $completedResponse = $this->actingAs($admin, 'sanctum')
-            ->getJson('/api/admin/temple-remedies?group=completed')
-            ->assertOk()
-            ->assertJsonPath('counts.pending', 3)
-            ->assertJsonPath('counts.completed', 1);
-
-        $this->assertSame([$completed->id], collect($completedResponse->json('data'))->pluck('id')->all());
+            ->assertJsonPath('counts.all', 101)
+            ->assertJsonPath('pagination.page', 2)
+            ->assertJsonPath('pagination.last_page', 2)
+            ->assertJsonCount(1, 'data');
     }
 
     public function test_completed_request_can_update_title_and_notes_while_retaining_file_and_payment_metadata(): void

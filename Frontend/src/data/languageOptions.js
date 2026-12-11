@@ -7,6 +7,7 @@ export const languageOptions = [
 export const LANGUAGE_STORAGE_KEY = 'ygtPreferredLanguage'
 export const LANGUAGE_NAME_STORAGE_KEY = 'ygtPreferredLanguageName'
 export const LANGUAGE_CHANGE_EVENT = 'ygt-language-change'
+const SKIP_PLAYBACK_LANGUAGE_PROMPT_KEY = 'ygtSkipPlaybackLanguagePrompt'
 
 export function getLanguageByCode(code) {
   const normalizedCode = String(code || '').trim()
@@ -70,6 +71,14 @@ export function getStoredLanguageCode() {
 
 export function getStoredLanguageName() {
   return getStoredLanguage()?.name || 'Not selected'
+}
+
+export function shouldSkipPlaybackLanguagePrompt() {
+  return readLocalStorage(SKIP_PLAYBACK_LANGUAGE_PROMPT_KEY) === 'true' && Boolean(getStoredLanguage())
+}
+
+export function hidePlaybackLanguagePrompt() {
+  writeLocalStorage(SKIP_PLAYBACK_LANGUAGE_PROMPT_KEY, 'true')
 }
 
 export function savePreferredLanguage(language) {

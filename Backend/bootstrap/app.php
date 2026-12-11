@@ -20,11 +20,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->prepend(HandleCors::class);
         $middleware->alias([
+            'analytics.purchase' => \App\Http\Middleware\AttributeAnalyticsPurchase::class,
             'mail.gateway' => EnsureMailGatewayKey::class,
             'admin' => EnsureAdminUser::class,
         ]);
         $middleware->redirectGuestsTo(fn (Request $request): ?string => $request->is('api/*') ? null : '/login');
         $middleware->validateCsrfTokens(except: [
+            'api/analytics/withdraw',
             'api/admin/*',
             'api/astrology/sessions',
             'api/astrology/places/select',

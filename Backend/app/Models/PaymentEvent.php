@@ -6,6 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 
 class PaymentEvent extends Model
 {
+    public const CHECKOUT_OPENED = 'checkout.opened';
+
+    public const CHECKOUT_DISMISSED = 'checkout.dismissed';
+
     protected $fillable = [
         'payment_transaction_id',
         'provider',

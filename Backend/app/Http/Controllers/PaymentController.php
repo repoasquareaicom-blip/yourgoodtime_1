@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AstrologerAppointment;
 use App\Models\AppointmentPaymentMethod;
+use App\Models\PaymentEvent;
 use App\Models\PaymentTransaction;
 use App\Models\PredictionRequest;
 use App\Models\TempleRemedyRequest;
@@ -12,6 +13,8 @@ use App\Services\RazorpayPaymentService;
 use App\Services\AstrologerAppointmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 
 class PaymentController extends Controller
@@ -158,6 +161,32 @@ class PaymentController extends Controller
                 ],
             ],
         ]);
+    }
+
+    public function checkoutActivity(Request $request): Response
+    {
+        $validated = $request->validate([
+            'razorpay_order_id' => ['required', 'string', 'max:255'],
+            'event' => ['required', Rule::in([PaymentEvent::CHECKOUT_OPENED, PaymentEvent::CHECKOUT_DISMISSED])],
+        ]);
+        $transaction = PaymentTransaction::query()
+            ->where('provider', 'razorpay')
+            ->where('provider_order_id', $validated['razorpay_order_id'])
+            ->where('user_id', $request->user()->id)
+            ->firstOrFail();
+
+        $transaction->razorpayEvents()->firstOrCreate([
+            'provider' => 'razorpay',
+            'event_hash' => hash('sha256', 'browser|'.$transaction->id.'|'.$validated['event']),
+        ], [
+            'event_type' => $validated['event'],
+            'payload' => ['source' => 'browser'],
+            'signature_verified' => false,
+            'processing_status' => 'PROCESSED',
+            'processed_at' => now(),
+        ]);
+
+        return response()->noContent();
     }
 
     public function verify(Request $request, RazorpayPaymentService $paymentService, FuturePredictionAccessService $accessService): JsonResponse

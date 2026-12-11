@@ -88,6 +88,83 @@ class ProtectedVideoStreamingTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
+    public function test_admin_request_preview_is_limited_to_videos_on_the_open_result(): void
+    {
+        $customer = User::factory()->create();
+        $profile = $this->predictionRequestFor($customer);
+        $past = $this->predictionResultFor($profile);
+        $future = $past->replicate()->forceFill(['prediction_type' => 'future']);
+        $future->save();
+        $otherProfile = $this->predictionRequestFor(User::factory()->create());
+        $otherResult = $this->predictionResultFor($otherProfile);
+        $admin = AdminUser::query()->create([
+            'name' => 'Preview Admin',
+            'email' => 'request-preview@example.com',
+            'password' => 'secret',
+            'is_active' => true,
+        ]);
+        Storage::disk('protected_videos')->put('00353_final.mp4', '0123456789abcdef');
+        Storage::disk('protected_videos')->put('00999_final.mp4', 'unrelated video');
+        $endpoint = "/api/admin/prediction-requests/{$profile->id}/playback-url";
+        $input = [
+            'prediction_type' => 'past',
+            'prediction_result_id' => $past->id,
+            'video_id' => '00353_final',
+            'language' => 'ta',
+        ];
+
+        $this->postJson($endpoint, $input)->assertUnauthorized();
+        $this->actingAs($customer, 'sanctum')->postJson($endpoint, $input)->assertForbidden();
+        $this->actingAs($admin, 'sanctum');
+
+        $url = $this->postJson($endpoint, $input)
+            ->assertOk()->assertJsonMissingPath('data.debug')->json('data.url');
+        $this->get($url, ['Range' => 'bytes=0-2'])->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-2/16');
+        $this->postJson($endpoint, array_replace($input, ['video_id' => '00999_final']))->assertForbidden();
+        $this->postJson($endpoint, array_replace($input, ['prediction_result_id' => $otherResult->id]))->assertNotFound();
+        $this->postJson($endpoint, array_replace($input, ['prediction_result_id' => $future->id]))->assertNotFound();
+        $this->postJson($endpoint, array_replace($input, [
+            'prediction_type' => 'future',
+            'prediction_result_id' => $future->id,
+        ]))->assertOk();
+    }
+
+    public function test_admin_past_preview_recovers_the_identity_video_for_uttra_shadha(): void
+    {
+        config(['prediction.excel_path' => app_path('prediction-data')]);
+        $customer = User::factory()->create();
+        $profile = $this->predictionRequestFor($customer);
+        $profile->update(['normalized_astrology_data' => ['identity' => [
+            'lagnam' => 'Virgo',
+            'rasi' => 'Capricorn',
+            'nakshatra' => 'Uttra Shadha',
+        ]]]);
+        $past = $this->predictionResultFor($profile);
+        $payload = $past->result_payload;
+        unset($payload['identity_video']);
+        $past->update(['identity_video_id' => null, 'result_payload' => $payload]);
+        Storage::disk('protected_videos')->put('00208_final.mp4', 'identity-video-bytes');
+        $admin = AdminUser::query()->create(['name' => 'Preview Admin', 'email' => 'preview-admin@example.com', 'password' => 'secret', 'is_active' => true]);
+        $base = '/api/admin/users/'.$customer->id.'/account';
+
+        $this->actingAs($admin, 'sanctum')->getJson($base.'/prediction?type=past')
+            ->assertOk()
+            ->assertJsonPath('data.result_id', $past->id)
+            ->assertJsonPath('data.identity_video.video_id', '208')
+            ->assertJsonPath('data.identity_video_id', '208')
+            ->assertJsonPath('data.prediction_videos', $payload['prediction_videos']);
+        $this->assertSame('208', $past->refresh()->identity_video_id);
+
+        $url = $this->postJson($base.'/playback-url', [
+            'prediction_type' => 'past',
+            'prediction_result_id' => $past->id,
+            'video_id' => '208',
+            'video_role' => 'IDENTITY',
+            'language' => 'ta',
+        ])->assertOk()->json('data.url');
+        $this->get($url, ['Range' => 'bytes=0-2'])->assertStatus(206);
+    }
+
     public function test_authenticated_user_receives_short_lived_playback_url_for_owned_prediction_video(): void
     {
         $user = User::factory()->create(['email' => 'ravi@example.com']);

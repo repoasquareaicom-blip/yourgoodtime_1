@@ -16,6 +16,7 @@ use App\Support\PredictionViewerSignature;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -93,14 +94,27 @@ class AdminDashboardController extends Controller
     public function users(): JsonResponse
     {
         $users = User::query()
+            ->withBirthDate()
             ->latest()
             ->limit(100)
+            ->get();
+        $sentTemplates = DB::table('customer_email_messages')
+            ->whereIn('recipient_user_id', $users->modelKeys())
+            ->whereNotNull('sent_at')
+            ->whereNotNull('template_name')
+            ->select('recipient_user_id', 'template_name')
+            ->distinct()
+            ->orderBy('template_name')
             ->get()
-            ->map(fn (User $user): array => $this->userPayload($user));
+            ->groupBy('recipient_user_id');
 
         return response()->json([
             'success' => true,
-            'data' => $users->values(),
+            'data' => $users->map(fn (User $user): array => [
+                ...$this->userPayload($user),
+                'date_of_birth' => $user->date_of_birth,
+                'sent_email_templates' => $sentTemplates->get($user->id)?->pluck('template_name')->all() ?? [],
+            ])->values(),
         ]);
     }
 
@@ -277,33 +291,35 @@ class AdminDashboardController extends Controller
 
         $result = $query->latest('generated_at')->latest('id')->first();
 
-        if (! $result) {
+        if (! $result && ($type !== 'past' || $predictionRequest->prediction_type !== 'past' || $resultId !== null)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unable to load prediction request.',
             ], 404);
         }
 
-        $result = app(IdentityVideoRecoveryService::class)->ensureIdentityVideo($result);
-        $entitlement = $result->prediction_entitlement_id
+        if ($result !== null) {
+            $result = app(IdentityVideoRecoveryService::class)->ensureIdentityVideo($result);
+        }
+        $entitlement = $result?->prediction_entitlement_id
             ? PredictionEntitlement::query()->find($result->prediction_entitlement_id)
             : null;
-        $feedback = $this->feedbackForResult($result);
+        $feedback = $result ? $this->feedbackForResult($result) : null;
         $period = $this->predictionPeriod($predictionRequest, $result, $entitlement);
 
         return response()->json([
             'success' => true,
             'data' => [
                 'request' => $this->predictionRequestPayload($predictionRequest),
-                'result' => $this->predictionResultPayload($result),
+                'result' => $result ? $this->predictionResultPayload($result) : null,
                 'entitlement' => $entitlement ? $this->entitlementPayload($entitlement) : null,
                 'period' => $period,
                 'rating' => $this->feedbackPayload($feedback),
                 'last_visited_at' => $feedback?->submitted_at?->toJSON(),
                 'astrology' => $this->storedAstrologyPayload($predictionRequest),
-                'identity_video' => $this->identityVideoRows($result),
-                'prediction_data' => $this->predictionDataRows($result),
-                'videos' => $this->predictionVideoRows($result),
+                'identity_video' => $result ? $this->identityVideoRows($result) : [],
+                'prediction_data' => $result ? $this->predictionDataRows($result) : [],
+                'videos' => $result ? $this->predictionVideoRows($result) : [],
             ],
         ]);
     }
@@ -454,28 +470,46 @@ class AdminDashboardController extends Controller
 
     public function templeRemedies(Request $request): JsonResponse
     {
+        $groups = ['all', 'payment_pending', 'payment_received', 'completed', 'cancelled'];
         $group = strtolower((string) $request->query('group', 'payment_pending'));
+        if (! in_array($group, $groups, true)) {
+            $group = 'payment_pending';
+        }
 
-        $requests = TempleRemedyRequest::query()
+        $page = $this->templeRemedyGroup($group)
             ->with('user')
-            ->when($group === 'completed', fn ($query) => $query->where('status', 'COMPLETED'))
-            ->when($group === 'payment_received', fn ($query) => $query->where('status', '!=', 'COMPLETED')->where('payment_status', 'PAID'))
-            ->when(! in_array($group, ['payment_received', 'completed'], true), fn ($query) => $query->where('status', '!=', 'COMPLETED')->where('payment_status', 'PENDING'))
             ->latest('submitted_at')
             ->latest('id')
-            ->limit(100)
-            ->get()
-            ->map(fn (TempleRemedyRequest $request): array => $this->templeRemedyPayload($request));
+            ->paginate(100);
+        $counts = [];
+        foreach ($groups as $key) {
+            $counts[$key] = $key === $group ? $page->total() : $this->templeRemedyGroup($key)->count();
+        }
 
         return response()->json([
             'success' => true,
-            'counts' => [
-                'payment_pending' => TempleRemedyRequest::query()->where('status', '!=', 'COMPLETED')->where('payment_status', 'PENDING')->count(),
-                'payment_received' => TempleRemedyRequest::query()->where('status', '!=', 'COMPLETED')->where('payment_status', 'PAID')->count(),
-                'completed' => TempleRemedyRequest::query()->where('status', 'COMPLETED')->count(),
+            'counts' => $counts,
+            'pagination' => [
+                'page' => $page->currentPage(),
+                'last_page' => $page->lastPage(),
             ],
-            'data' => $requests->values(),
+            'data' => $page->getCollection()->map(fn (TempleRemedyRequest $request): array => $this->templeRemedyPayload($request))->values(),
         ]);
+    }
+
+    private function templeRemedyGroup(string $group): Builder
+    {
+        $query = TempleRemedyRequest::query();
+        $cancelled = ['PAYMENT_CANCELLED', 'CANCELLED'];
+
+        return match ($group) {
+            'completed' => $query->where('status', 'COMPLETED'),
+            'cancelled' => $query->whereIn('status', $cancelled),
+            'payment_pending', 'payment_received' => $query
+                ->whereNotIn('status', ['COMPLETED', ...$cancelled])
+                ->where('payment_status', $group === 'payment_pending' ? 'PENDING' : 'PAID'),
+            default => $query,
+        };
     }
 
     public function updateTempleRemedy(Request $request, TempleRemedyRequest $templeRemedy): JsonResponse
@@ -991,6 +1025,7 @@ class AdminDashboardController extends Controller
                 'excel_year' => $this->rangeLabel($video['excel_sequence_year_from'] ?? null, $video['excel_sequence_year_to'] ?? null)
                     ?? $video['excel_sequence_year'] ?? 'Not recorded',
                 'excel_cell' => $video['excel_cell'] ?? 'Not recorded',
+                'video_ids' => $this->normalizedVideoIds($video),
                 'video_id' => implode(', ', $this->normalizedVideoIds($video)),
                 'status_warning' => $video['warning'] ?? $video['status'] ?? null,
             ])

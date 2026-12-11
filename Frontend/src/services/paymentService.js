@@ -1,4 +1,5 @@
 import api from './api'
+import { analyticsPaymentOptions, trackEvent } from '../utils/analytics'
 
 export async function fetchActiveFutureProduct() {
   const response = await api.get('/prediction-products/future/active')
@@ -61,7 +62,7 @@ export async function createFuturePredictionOrder({ predictionRequestId, request
     prediction_request_id: predictionRequestId,
     request_uuid: requestUuid,
     product_id: productId,
-  })
+  }, analyticsPaymentOptions())
 
   return response.data?.data
 }
@@ -71,7 +72,7 @@ export async function beginFutureQrPayment({ predictionRequestId, requestUuid, p
     prediction_request_id: predictionRequestId,
     request_uuid: requestUuid,
     product_id: productId,
-  })
+  }, analyticsPaymentOptions())
 
   return response.data?.data
 }
@@ -87,7 +88,8 @@ export async function submitFutureQrPayment({ paymentId, predictionRequestId, re
   }
   if (paymentProof) payload.append('payment_proof', paymentProof)
 
-  const response = await api.post('/payments/future-prediction/manual-qr', payload)
+  const response = await api.post('/payments/future-prediction/manual-qr', payload, analyticsPaymentOptions())
+  if (response.status === 201) trackEvent('payment_verification_submitted')
 
   return response.data
 }
@@ -95,7 +97,7 @@ export async function submitFutureQrPayment({ paymentId, predictionRequestId, re
 export async function createTempleRemedyOrder(remedyId) {
   const response = await api.post('/payments/temple-remedy/order', {
     temple_remedy_request_id: remedyId,
-  })
+  }, analyticsPaymentOptions())
 
   return response.data?.data
 }
@@ -103,15 +105,39 @@ export async function createTempleRemedyOrder(remedyId) {
 export async function createAppointmentOrder(appointmentId) {
   const response = await api.post('/payments/astrologer-appointment/order', {
     appointment_id: appointmentId,
-  })
+  }, analyticsPaymentOptions())
 
   return response.data?.data
 }
 
 export async function verifyRazorpayPayment(payload) {
   const response = await api.post('/payments/razorpay/verify', payload)
+  if (response.data?.success) trackEvent('payment_verification_submitted')
 
   return response.data
+}
+
+export function openRazorpayCheckout(options) {
+  const recordActivity = (event) => {
+    api.post('/payments/razorpay/checkout-activity', {
+      razorpay_order_id: options.order_id,
+      event,
+    }).catch(() => {})
+  }
+
+  const checkout = new window.Razorpay({
+    ...options,
+    modal: {
+      ...options.modal,
+      ondismiss: (...args) => {
+        recordActivity('checkout.dismissed')
+        options.modal?.ondismiss?.(...args)
+      },
+    },
+  })
+
+  checkout.open()
+  recordActivity('checkout.opened')
 }
 
 export function loadRazorpayScript() {

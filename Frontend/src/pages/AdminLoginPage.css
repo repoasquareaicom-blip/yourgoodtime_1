@@ -57,9 +57,13 @@
   line-height: 1.1;
 }
 
-.admin-login-form {
+.admin-login-form fieldset {
   display: grid;
   gap: 14px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
 }
 
 .admin-login-form label {
@@ -95,6 +99,13 @@
   font-weight: 800;
 }
 
+.admin-login-hint {
+  margin: 0;
+  color: #52627a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .admin-login-form button {
   border: 0;
   border-radius: 10px;
@@ -109,6 +120,20 @@
 .admin-login-form button:disabled {
   cursor: not-allowed;
   opacity: 0.65;
+}
+
+.admin-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+
+.admin-login-actions button {
+  padding: 4px 0;
+  background: transparent;
+  color: #0c4f8f;
+  font-size: 13px;
 }
 
 .admin-login-home {

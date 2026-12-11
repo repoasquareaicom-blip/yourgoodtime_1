@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PredictionRequest;
 use App\Services\ProtectedVideoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,6 +44,35 @@ class ProtectedVideoController extends Controller
                 'expires_in' => max(60, (int) config('video.token_ttl_seconds', 600)),
             ]),
         ]);
+    }
+
+    public function adminRequestPlaybackUrl(
+        Request $request,
+        PredictionRequest $predictionRequest,
+        ProtectedVideoService $videoService,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'prediction_result_id' => ['required', 'integer'],
+            'prediction_type' => ['required', 'in:past,future'],
+            'video_id' => ['required', 'string', 'max:160'],
+            'language' => ['required', 'in:ta,en,hi'],
+        ]);
+        $result = $predictionRequest->results()
+            ->where('prediction_type', $validated['prediction_type'])
+            ->where('status', 'completed')
+            ->findOrFail($validated['prediction_result_id']);
+
+        try {
+            $playback = $videoService->createAdminRequestPlaybackPayload($request->user(), $predictionRequest, $result, $validated);
+        } catch (\RuntimeException $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This prediction video is unavailable.',
+            ], method_exists($exception, 'status') ? $exception->status() : 403);
+        }
+
+        return response()->json(['success' => true, 'data' => ['url' => $playback['url']]])
+            ->header('Cache-Control', 'no-store');
     }
 
     public function stream(Request $request, ProtectedVideoService $protectedVideoService): JsonResponse|StreamedResponse

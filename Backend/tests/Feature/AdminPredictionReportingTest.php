@@ -295,6 +295,9 @@ class AdminPredictionReportingTest extends TestCase
             ->assertJsonPath('data.astrology.identity.rasi', 'Aries')
             ->assertJsonPath('data.videos.0.video_id', 'F58')
             ->assertJsonMissingPath('data.videos.1');
+        $this->getJson('/api/admin/prediction-requests?type=future')
+            ->assertOk()
+            ->assertJsonPath('data.0.identity.date_of_birth', '1984-01-01');
     }
 
     public function test_prediction_detail_requires_admin_authentication(): void
@@ -304,6 +307,29 @@ class AdminPredictionReportingTest extends TestCase
 
         $this->getJson("/api/admin/prediction-requests/{$request->id}/details?type=past")
             ->assertUnauthorized();
+    }
+
+    public function test_admin_can_open_a_past_request_before_its_videos_are_generated(): void
+    {
+        $admin = $this->admin();
+        $request = $this->predictionRequest(User::factory()->create(), 'past');
+        $path = "/api/admin/prediction-requests/{$request->id}/details";
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson($path.'?type=past')
+            ->assertOk()
+            ->assertJsonPath('data.request.id', $request->id)
+            ->assertJsonPath('data.request.status', 'completed')
+            ->assertJsonPath('data.astrology.identity.rasi', 'Aries')
+            ->assertJsonPath('data.result', null)
+            ->assertJsonPath('data.videos', []);
+
+        $this->assertDatabaseMissing('prediction_results', ['prediction_request_id' => $request->id]);
+        $this->getJson('/api/admin/prediction-requests?type=past')
+            ->assertOk()
+            ->assertJsonPath('data.0.identity.date_of_birth', '1984-01-01');
+        $this->getJson($path.'?type=past&result_id=999999')->assertNotFound();
+        $this->getJson($path.'?type=future')->assertNotFound();
     }
 
     public function test_admin_prediction_detail_reads_stored_result_without_engine_or_excel_calls(): void

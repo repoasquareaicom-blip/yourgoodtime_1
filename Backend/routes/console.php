@@ -83,3 +83,12 @@ Artisan::command('gallery:cleanup-chunks', function (): int {
 
 Schedule::command('appointments:send-reminders')->everyFifteenMinutes();
 Schedule::command('gallery:cleanup-chunks')->daily();
+
+Artisan::command('analytics:send-purchases', function (): int {
+    $sent = app(\App\Services\AnalyticsPurchases::class)->deliverVerified();
+    $this->info("GA4 purchases delivered: {$sent}");
+
+    return 0;
+})->purpose('Deliver consented, verified purchases to GA4');
+
+Schedule::command('analytics:send-purchases')->everyMinute()->withoutOverlapping(10);

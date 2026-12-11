@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Exceptions\MailGatewayException;
 use App\Mail\GatewayMail;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Mail\Message;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -21,7 +23,7 @@ class OtpMailGatewayClient extends BaseService
 
     public function sendOtp(string $email, string $otp, int $expiresMinutes, string $purpose): void
     {
-        $system = strtolower(trim((string) config('services.otp_mail.system', 'local')));
+        $system = $this->mailSystem();
 
         if ($system === 'local') {
             Log::info('Using local mailer for OTP delivery.', [
@@ -52,6 +54,32 @@ class OtpMailGatewayClient extends BaseService
         ]);
 
         throw new RuntimeException('Unsupported OTP mail system: '.$system);
+    }
+
+    public function sendCustomerEmail(
+        string $email,
+        string $subject,
+        string $body,
+        string $fromAddress,
+        string $fromName,
+        ?string $html = null,
+    ): void {
+        $addressMessage = static fn (Message $message) => $message->to($email)->from($fromAddress, $fromName)->subject($subject);
+
+        match ($this->mailSystem()) {
+            'local' => $html === null
+                ? Mail::raw($body, $addressMessage)
+                : Mail::send(['html' => new HtmlString($html), 'raw' => $body], [], $addressMessage),
+            'zeptoapi' => $this->zeptoMailOtpService->deliver(
+                $email, $subject, $html ?? nl2br(e($body), false), $body, $fromAddress, $fromName, 'customer_email'
+            ),
+            default => throw new RuntimeException('Unsupported email delivery system.'),
+        };
+    }
+
+    private function mailSystem(): string
+    {
+        return strtolower(trim((string) config('services.otp_mail.system', 'local')));
     }
 
     public function sendMail(

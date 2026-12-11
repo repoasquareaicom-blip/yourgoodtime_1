@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class PredictionEntitlement extends Model
 {
@@ -43,5 +44,10 @@ class PredictionEntitlement extends Model
     public function predictionRequest(): BelongsTo
     {
         return $this->belongsTo(PredictionRequest::class);
+    }
+
+    public function futureResult(): HasOne
+    {
+        return $this->hasOne(PredictionResult::class)->where('prediction_type', 'future');
     }
 }

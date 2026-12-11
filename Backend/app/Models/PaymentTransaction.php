@@ -3,6 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class PaymentTransaction extends Model
 {
@@ -39,5 +42,30 @@ class PaymentTransaction extends Model
             'captured_at' => 'datetime',
             'metadata' => 'array',
         ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function razorpayEvents(): HasMany
+    {
+        return $this->hasMany(PaymentEvent::class)->where('provider', 'razorpay');
+    }
+
+    public function appointment(): BelongsTo
+    {
+        return $this->belongsTo(AstrologerAppointment::class, 'astrologer_appointment_id');
+    }
+
+    public function templeRemedy(): BelongsTo
+    {
+        return $this->belongsTo(TempleRemedyRequest::class, 'temple_remedy_request_id');
+    }
+
+    public function futureEntitlement(): HasOne
+    {
+        return $this->hasOne(PredictionEntitlement::class)->where('prediction_type', 'future');
     }
 }

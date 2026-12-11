@@ -15,7 +15,7 @@ class SendOtpMailRequest extends FormRequest
     {
         return [
             'email' => ['required', 'email', 'max:254'],
-            'otp' => ['required', 'regex:/^\d{6}$/'],
+            'otp' => ['required', 'string', 'regex:/\A[0-9]{4}\z/'],
             'expires_minutes' => ['required', 'integer', 'min:1', 'max:15'],
             'purpose' => ['required', 'string', 'in:login,signup,email_verification,password_reset'],
         ];

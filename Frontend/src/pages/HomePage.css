@@ -113,6 +113,18 @@
     0 12px 28px rgba(255, 126, 0, 0.34);
 }
 
+.home-hero-auth-actions .home-hero-create-account {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  white-space: nowrap;
+  text-decoration: none;
+  background: #fff4df;
+  color: #633512;
+  box-shadow: none;
+}
+
 .home-hero-auth-actions {
   position: relative;
   display: flex;
@@ -121,6 +133,11 @@
   gap: 8px;
   max-width: 58%;
   z-index: 95;
+}
+
+.home-hero-auth-actions.has-registration {
+  flex: 0 0 auto;
+  max-width: none;
 }
 
 .home-language-selector {
@@ -894,6 +911,7 @@
   padding: 18px 14px 16px;
   box-sizing: border-box;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   border: 1px solid rgba(217, 182, 118, 0.48);
   border-radius: 18px;
@@ -945,6 +963,7 @@
 
 .home-query-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -1002,6 +1021,7 @@
 
 .home-query-file {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 42px;
@@ -1014,8 +1034,9 @@
 
 .home-query-file input {
   width: auto;
+  max-width: 100%;
   min-width: 0;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   border: 0;
   padding: 0;
   background: transparent;
@@ -1023,6 +1044,7 @@
 }
 
 .home-query-file span {
+  flex: 1 1 120px;
   margin: 0;
   color: #5c677b;
   font-size: 0.74rem;
@@ -1506,7 +1528,8 @@
   justify-content: center;
 }
 
-.home-legal-links button {
+.home-legal-links button,
+.home-legal-links a {
   border: 0;
   background: transparent;
   color: #173466;
@@ -1514,12 +1537,19 @@
   font-size: 0.78rem;
   font-weight: 800;
   padding: 4px 0;
+  text-decoration: none;
 }
 
 .home-legal-links button:hover,
 .home-legal-links button:focus-visible {
   color: #d28013;
   outline: none;
+}
+
+.home-legal-links a:hover,
+.home-legal-links a:focus-visible {
+  color: #a45e08;
+  text-decoration: underline;
 }
 
 .home-quick-link {
@@ -1529,7 +1559,7 @@
   background: linear-gradient(180deg, rgba(255, 253, 247, 0.95), rgba(255, 245, 224, 0.95));
   color: #173466;
   display: grid;
-  grid-template-columns: 66px 1fr auto;
+  grid-template-columns: 66px minmax(0, 1fr) auto;
   align-items: stretch;
   gap: 0;
   padding: 0;
@@ -1551,6 +1581,7 @@
 
 .quick-link-copy {
   display: grid;
+  overflow-wrap: anywhere;
   gap: 4px;
   align-content: center;
   padding: 10px 12px;
@@ -2705,7 +2736,7 @@
 
   .home-quick-link {
     min-height: 84px;
-    grid-template-columns: 56px 1fr auto;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
   }
 
   .home-quick-link img {
@@ -2752,6 +2783,37 @@
   }
 }
 
+@media (min-width: 561px) and (max-width: 1140px) {
+  .home-hero-auth-actions.has-registration {
+    gap: 6px;
+  }
+
+  .has-registration .home-language-selector select {
+    width: 96px;
+    min-width: 96px;
+    padding-left: 10px;
+  }
+
+  .has-registration .home-hero-login {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 899px) {
+  .main-home-page .home-hero-brand,
+  .main-home-page .home-hero-brand-copy {
+    min-width: 0;
+  }
+
+  .main-home-page .home-hero-brand-copy h1,
+  .main-home-page .home-hero-brand-copy p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 560px) {
   .home-hero-header {
     gap: 6px;
@@ -2788,6 +2850,12 @@
 
   .home-language-selector {
     display: none;
+  }
+
+  .home-hero-auth-actions .home-hero-create-account {
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 0.75rem;
   }
 
   .home-profile-trigger {
