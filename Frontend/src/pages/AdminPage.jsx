@@ -25,6 +25,7 @@ import {
   updateAdminGalleryVideoVisibility,
   deleteAdminGalleryVideo,
   regenerateAdminPastPrediction,
+  retryAdminPastPrediction,
   markAdminPredictionRegeneration,
   logoutAdmin,
   updateAdminTempleRemedy,
@@ -1480,16 +1481,21 @@ function AdminPage() {
     if (!requestId || regeneratingPastId) return
 
     setRegeneratingPastId(requestId)
-    setMessage('Regenerating past prediction...')
+    const retry = predictionDetail?.request?.status === 'failed'
+    setMessage(retry ? 'Retrying past prediction...' : 'Regenerating past prediction...')
 
     try {
-      const response = await regenerateAdminPastPrediction(requestId)
+      const response = await (retry ? retryAdminPastPrediction : regenerateAdminPastPrediction)(requestId)
       setPredictionDetail(response.data)
       setPredictionDetailStatus('ready')
       setMessage(response.message || 'Past prediction regenerated.')
       await Promise.all([loadPredictionRequests('past'), loadOverview()])
     } catch (error) {
-      setMessage(error.response?.data?.message || 'Unable to regenerate past prediction.')
+      const message = error.response?.data?.message || (retry
+        ? 'Retry could not be confirmed. Reopen the request to check its status.'
+        : 'Unable to regenerate past prediction.')
+      setMessage(message)
+      if (retry) setPredictionDetail(current => current && { ...current, retryError: message })
     } finally {
       setRegeneratingPastId(null)
     }
@@ -1822,12 +1828,14 @@ function AdminPage() {
             <Link to="/admin/promotions">Promotions</Link>
             <Link to="/admin/payment-transactions">Payment Transactions</Link>
             <Link to="/admin/website-analytics">Website Analytics</Link>
+            <Link to="/admin/music">Music Management</Link>
+            <Link to="/admin/raga-recommendations">Raga Recommendation Lab</Link>
           </nav>
           <button type="button" className="admin-sidebar-logout" onClick={handleLogout}>Logout</button>
         </div>
       </aside>
 
-      <section className="admin-main">
+      <section className={activeTab === 'dashboard' ? 'admin-main admin-main-dashboard' : 'admin-main'}>
         <header className="admin-header">
           <div>
             <p>Admin workspace</p>
@@ -1843,7 +1851,7 @@ function AdminPage() {
           </div>
         </header>
 
-        {activeTab === 'dashboard' ? <AdminStatisticsDashboard /> : <>
+        {activeTab === 'dashboard' ? <AdminStatisticsDashboard ratings={overview?.cards?.ratings} overviewStatus={status} /> : <>
         <section className="admin-metrics" aria-label="Dashboard summary">
           <Metric label="Users" value={overview?.cards?.users} icon="users" tone="blue" />
           <Metric label="Past Requests" value={overview?.cards?.past_requests} icon="sun" tone="gold" />
@@ -3316,7 +3324,8 @@ function PredictionDetailView({ type, detail, status, onClose, onRegeneratePast,
   const identity = detail?.astrology?.identity || header.identity || {}
   const requestId = header.id || result.prediction_request_id || '-'
   const resultId = result.id || result.prediction_result_id
-  const canGeneratePast = type === 'past' && detail && (resultId || header.status === 'completed')
+  const canRetryPast = type === 'past' && header.status === 'failed' && result.status !== 'completed'
+  const canGeneratePast = type === 'past' && header.status === 'completed'
   const entitlementId = detail?.entitlement?.id
   const createdAt = formatDate(header.submitted_at || header.created_at || result.generated_at)
   const lastVisitedAt = formatDate(detail?.last_visited_at)
@@ -3386,18 +3395,20 @@ function PredictionDetailView({ type, detail, status, onClose, onRegeneratePast,
                 {inspectStatus === 'loading' ? 'Inspecting...' : 'Inspect'}
               </button>
             ) : null}
-            {canGeneratePast ? (
+            {canGeneratePast || canRetryPast ? (
               <button
                 type="button"
                 className="admin-regenerate-past-button"
                 onClick={onRegeneratePast}
                 disabled={regeneratingPast}
               >
-                {regeneratingPast ? 'Generating...' : resultId ? 'Regenerate Past' : 'Generate Past'}
+                {canRetryPast
+                  ? (regeneratingPast ? 'Retrying...' : 'Retry Prediction')
+                  : (regeneratingPast ? 'Generating...' : resultId ? 'Regenerate Past' : 'Generate Past')}
               </button>
             ) : null}
             <span className="admin-badge is-blue">Status: {statusLabel}</span>
-            <button type="button" onClick={onClose} aria-label="Close prediction details">x</button>
+            <button type="button" onClick={onClose} disabled={regeneratingPast} aria-label="Close prediction details">x</button>
           </div>
         </header>
 
@@ -3410,6 +3421,14 @@ function PredictionDetailView({ type, detail, status, onClose, onRegeneratePast,
                 <AdminPredictionResponseViewer astrology={detail.astrology} />
               </aside>
               <div className="prediction-detail-right">
+                {canRetryPast && (
+                  <p className="admin-file-error" role="alert">
+                    {regeneratingPast ? 'Retrying with saved birth details...' : detail.retryError || header.engine?.error_message || 'Past prediction failed.'}
+                  </p>
+                )}
+                {type === 'past' && detail.has_account === false && (
+                  <p className="admin-file-error">No login account exists for this email. Prediction recovery alone does not enable sign-in.</p>
+                )}
                 <section className="admin-prediction-summary-bar" aria-label="Prediction summary">
                   <div>
                     <span>Prediction Type</span>

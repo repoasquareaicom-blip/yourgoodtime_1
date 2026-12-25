@@ -19,6 +19,28 @@ class AstrologyApiService extends BaseService
     ];
 
     /**
+     * Raga Lab provider-call audit context for the current logical operation.
+     * Static so the context set by the controller reaches every container-resolved
+     * instance of this service within the same request. Always cleared by the
+     * controller (finally block) after the operation completes.
+     */
+    private static ?array $ragaAuditContext = null;
+
+    /**
+     * Enables Raga Lab provider-call auditing for the next requests.
+     * $context should include: request_id, access_source, horoscope_history_id?, recommendation_history_id?, attempt_no?
+     */
+    public function setRagaAuditContext(?array $context): void
+    {
+        self::$ragaAuditContext = $context;
+    }
+
+    public function getRagaAuditContext(): ?array
+    {
+        return self::$ragaAuditContext;
+    }
+
+    /**
      * @throws ConnectionException
      */
     public function searchPlaces(string $search, int $maxRows = 10): Response
@@ -33,6 +55,45 @@ class AstrologyApiService extends BaseService
     public function pastPredictionApiCallCount(): int
     {
         return count(self::PAST_PREDICTION_ENDPOINTS);
+    }
+
+    /**
+     * Minimal read-only bundle for the admin Raga Recommendation Lab.
+     * Returns natal ascendant, natal planetary houses and current Vimshottari dasha.
+     *
+     * @throws ConnectionException
+     */
+    public function fetchRagaHoroscopeBundle(array $birthPayload): array
+    {
+        $responses = [];
+
+        foreach (['astro_details', 'planets', 'current_vdasha'] as $endpoint) {
+            $responses[$endpoint] = $this->post($endpoint, $birthPayload, 90);
+        }
+
+        return $responses;
+    }
+
+    /**
+     * Full Mahadasha timeline (9 periods).
+     *
+     * @throws ConnectionException
+     */
+    public function fetchMajorVdasha(array $birthPayload): array
+    {
+        return $this->post('major_vdasha', $birthPayload, 90);
+    }
+
+    /**
+     * Antardasha (Bhukti) periods for a specific Mahadasha lord.
+     *
+     * @throws ConnectionException
+     */
+    public function fetchSubVdasha(array $birthPayload, string $mahaDashaLord): array
+    {
+        $lord = ucfirst(strtolower(trim($mahaDashaLord)));
+
+        return $this->post('sub_vdasha/'.$lord, $birthPayload, 90);
     }
 
     public function buildBirthPayload(array $input): array
@@ -125,7 +186,44 @@ class AstrologyApiService extends BaseService
      */
     private function post(string $endpoint, array $payload, int $timeoutSeconds = 30): array
     {
-        $response = $this->client($timeoutSeconds)->post($this->url($endpoint), $payload);
+        $apiName = ltrim($endpoint, '/');
+        $started = microtime(true);
+        $ctx = self::$ragaAuditContext;
+        $audit = $ctx !== null ? app(RagaApiAuditService::class) : null;
+
+        try {
+            $response = $this->client($timeoutSeconds)->post($this->url($endpoint), $payload);
+        } catch (ConnectionException $e) {
+            if ($audit !== null && $ctx !== null) {
+                $audit->record($ctx + ['api_name' => $apiName], $payload, null, [
+                    'http_status' => null,
+                    'status' => str_contains(strtolower($e->getMessage()), 'timed out') ? 'TIMEOUT' : 'FAILED',
+                    'error_code' => 'CONNECTION_ERROR',
+                    'error_message' => $e->getMessage(),
+                    'response_time_ms' => (int) round((microtime(true) - $started) * 1000),
+                    'response_size_bytes' => null,
+                ]);
+            }
+
+            throw $e;
+        } catch (\Throwable $e) {
+            if ($audit !== null && $ctx !== null) {
+                $audit->record($ctx + ['api_name' => $apiName], $payload, null, [
+                    'http_status' => null,
+                    'status' => 'FAILED',
+                    'error_code' => 'CLIENT_ERROR',
+                    'error_message' => $e->getMessage(),
+                    'response_time_ms' => (int) round((microtime(true) - $started) * 1000),
+                    'response_size_bytes' => null,
+                ]);
+            }
+
+            throw $e;
+        }
+
+        $elapsedMs = (int) round((microtime(true) - $started) * 1000);
+        $rawBody = (string) $response->body();
+        $size = strlen($rawBody);
 
         if ($response->failed()) {
             $message = $response->json('msg')
@@ -137,13 +235,46 @@ class AstrologyApiService extends BaseService
                 $message = json_encode($message);
             }
 
+            if ($audit !== null && $ctx !== null) {
+                $audit->record($ctx + ['api_name' => $apiName], $payload, $response->json() ?? $rawBody, [
+                    'http_status' => $response->status(),
+                    'status' => 'FAILED',
+                    'error_code' => 'HTTP_'.$response->status(),
+                    'error_message' => (string) $message,
+                    'response_time_ms' => $elapsedMs,
+                    'response_size_bytes' => $size,
+                ]);
+            }
+
             throw new RuntimeException((string) $message);
         }
 
         $json = $response->json();
 
         if (! is_array($json)) {
+            if ($audit !== null && $ctx !== null) {
+                $audit->record($ctx + ['api_name' => $apiName], $payload, $rawBody, [
+                    'http_status' => $response->status(),
+                    'status' => 'INVALID_RESPONSE',
+                    'error_code' => 'INVALID_JSON',
+                    'error_message' => 'AstrologyAPI returned an invalid JSON response.',
+                    'response_time_ms' => $elapsedMs,
+                    'response_size_bytes' => $size,
+                ]);
+            }
+
             throw new RuntimeException('AstrologyAPI returned an invalid JSON response.');
+        }
+
+        if ($audit !== null && $ctx !== null) {
+            $audit->record($ctx + ['api_name' => $apiName], $payload, $json, [
+                'http_status' => $response->status(),
+                'status' => 'SUCCESS',
+                'error_code' => null,
+                'error_message' => null,
+                'response_time_ms' => $elapsedMs,
+                'response_size_bytes' => $size,
+            ]);
         }
 
         return $json;
@@ -197,7 +328,7 @@ class AstrologyApiService extends BaseService
         return null;
     }
 
-    private function extractPlanets(array $payload): array
+    public function extractPlanets(array $payload): array
     {
         $items = $payload['planets'] ?? $payload['data'] ?? $payload;
 

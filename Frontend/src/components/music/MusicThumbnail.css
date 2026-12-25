@@ -1,0 +1,94 @@
+.music-thumbnail {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 1px solid #d8c49a;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #f6e8c7, #d8b979 55%, #a8792c);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.music-thumbnail-button,
+.music-thumbnail-static {
+  appearance: none;
+  cursor: pointer;
+  color: inherit;
+}
+
+.music-thumbnail-static { cursor: default; }
+
+.music-thumbnail-button:hover { border-color: #b8861d; }
+
+.music-thumbnail-button:focus-visible {
+  outline: 2px solid #b8861d;
+  outline-offset: 2px;
+}
+
+.music-thumbnail-media {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.music-thumbnail-media img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.music-thumbnail-media img.is-loaded { opacity: 1; }
+
+.music-thumbnail-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #8a5a12;
+  background: radial-gradient(circle at 50% 45%, #fff0c4 0%, #e4c47e 48%, #b6842c 100%);
+}
+
+.music-thumbnail-fallback svg {
+  width: 34%;
+  height: 34%;
+  max-width: 38px;
+  max-height: 38px;
+  filter: drop-shadow(0 1px 0 rgba(255, 248, 220, 0.7));
+}
+
+.music-thumbnail-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(42, 24, 7, 0.62);
+  border: 1px solid rgba(255, 236, 186, 0.8);
+  color: #fff3d1;
+  opacity: 0.88;
+  pointer-events: none;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.music-thumbnail-play svg { width: 20px; height: 20px; }
+
+.music-thumbnail-button:hover .music-thumbnail-play {
+  transform: translate(-50%, -50%) scale(1.08);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .music-thumbnail-media img,
+  .music-thumbnail-play { transition: none; }
+  .music-thumbnail-button:hover .music-thumbnail-play { transform: translate(-50%, -50%); }
+}

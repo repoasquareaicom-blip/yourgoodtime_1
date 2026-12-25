@@ -1,0 +1,50 @@
+.traffic-plot {
+  --traffic-plot-height: 156px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  margin: 4px 12px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--traffic-muted, #53665c);
+}
+
+.traffic-axis { display: flex; flex-direction: column; justify-content: space-between; height: calc(var(--traffic-plot-height) + 1lh); text-align: right; transform: translateY(-.5lh); }
+.traffic-bars {
+  position: relative;
+  display: grid;
+  height: var(--traffic-plot-height);
+  border-top: 1px solid var(--traffic-border, #dbe5de);
+  background: repeating-linear-gradient(to top, var(--traffic-border, #dbe5de) 0 1px, transparent 1px 25%);
+}
+
+.traffic-bar-slot { display: flex; align-items: end; justify-content: center; gap: min(5%, 2px); position: relative; }
+.traffic-bar-slot span { width: min(82%, 36px); min-width: 0; border-radius: 2px 2px 0 0; }
+.traffic-bar-slot:hover { background: rgb(60 85 105 / 8%); }
+.traffic-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.traffic-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 12px 8px; padding: 0; list-style: none; font-size: 12px; }
+.traffic-legend li { display: flex; align-items: center; gap: 6px; }
+.traffic-legend li span { width: 10px; height: 10px; border-radius: 2px; background: var(--metric-color); }
+.traffic-ticks { position: relative; min-height: 1lh; margin-top: 6px; }
+.traffic-ticks span { position: absolute; left: var(--tick-position); transform: translateX(-50%); white-space: nowrap; }
+.traffic-ticks span:first-child:not(:only-child) { left: 0; transform: none; }
+.traffic-ticks span:last-child:not(:only-child) { left: 100%; transform: translateX(-100%); }
+.traffic-chart details { border-top: 1px solid var(--traffic-border, #dbe5de); }
+.traffic-chart summary { padding: 7px 12px; color: var(--traffic-ink, #174934); cursor: pointer; font-size: 13px; }
+.traffic-table-wrap { overflow: auto; }
+.traffic-today-table time { white-space: nowrap; }
+.traffic-today-table th .traffic-sort {
+  min-height: 24px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.traffic-sort:hover { text-decoration: underline; }
+.traffic-sort span { margin-inline-start: 3px; }
+.traffic-chart details .traffic-table-wrap { max-height: 320px; }
+.traffic-chart .traffic-table-wrap thead th:not(:first-child),
+.traffic-chart .traffic-table-wrap td { text-align: right; }

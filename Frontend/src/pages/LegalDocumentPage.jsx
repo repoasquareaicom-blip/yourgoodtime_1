@@ -156,7 +156,7 @@ const legalDocuments = {
       {
         heading: 'Anonymous Website Analytics',
         paragraphs: [
-          'We count page views on public Your Good Time pages to understand which pages people use and when. This applies whether or not you sign in. We keep hourly totals in India Standard Time by calendar date, predefined page name and broad device category (mobile, desktop, tablet or unknown). Repeat views and refreshes can increase the count.',
+          'We count page views on Your Good Time’s public pages, including the admin sign-in page, and signed-in customer pages to understand which pages people use and when. We keep hourly totals in India Standard Time by calendar date, predefined page name and broad device category (mobile, desktop, tablet or unknown). Repeat views and refreshes can increase the count. Protected YGAdmin pages are excluded.',
           'This measurement uses no cookies or browser storage. The analytics records contain no IP addresses, raw browser user-agent strings, visitor or session identifiers, account details, URL query parameters or individual video identifiers. We use the browser type sent with the request to classify the device and screen out known bots, then discard it from the analytics process. Separate hosting or security logs may retain request information.',
           'These aggregate counts operate separately from the optional Google Analytics described below.',
         ],

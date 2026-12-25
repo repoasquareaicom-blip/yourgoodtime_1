@@ -1,0 +1,109 @@
+/* Mounted only on the public music page and homepage so Admin fonts stay unchanged. */
+@font-face {
+  font-family: 'Inter';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/music/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Sans Tamil';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/music/noto-sans-tamil/files/noto-sans-tamil-tamil-wght-normal.woff2') format('woff2');
+  unicode-range: U+0964-0965, U+0B82-0BFA, U+200C-200D, U+20B9, U+25CC;
+}
+
+.music-banner, .music-announcement, .rr-panel, .rr-hero {
+  font-family: 'Inter', 'Noto Sans Tamil', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.music-banner .music-banner-title, .music-announcement .music-announcement-title, .rr-hero h2 {
+  font-family: inherit;
+  font-size: clamp(26px, 2.4vw, 28px);
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: normal;
+  text-wrap: balance;
+}
+
+.music-banner .music-banner-title-en, .music-announcement .music-announcement-title-en, .rr-hero .music-hero-title-en {
+  display: inline-block;
+  max-width: 100%;
+  font-family: inherit;
+  font-size: 0.62em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+  color: #f0d68e;
+}
+
+.music-banner .music-banner-kicker, .music-announcement .music-announcement-kicker, .rr-hero strong {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.music-banner .music-banner-desc, .music-announcement .music-announcement-description {
+  font: inherit;
+}
+
+/* Bilingual headlines and descriptions share a compact, readable hierarchy. */
+.music-copy-headline {
+  margin-top: 5px;
+  color: #ffdf92;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.music-copy-headline > p,
+.music-copy-description > p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.music-copy-headline > p[lang="ta"] {
+  font-size: clamp(15px, 1.55vw, 18px);
+  line-height: 1.65;
+  font-weight: 700;
+}
+
+.music-copy-headline > p[lang="en"] {
+  font-size: 14px;
+  color: #f9eac4;
+}
+
+.music-copy-description {
+  margin-top: 6px;
+  color: #eedfbd;
+  overflow-wrap: break-word;
+}
+
+.music-copy-description > p {
+  font-size: 13px;
+}
+
+.music-copy-description > p[lang="ta"] {
+  line-height: 1.65;
+}
+
+.music-copy-description > p + p {
+  margin-top: 3px;
+}
+
+.music-banner .music-banner-cta, .music-announcement .music-announcement-actions button {
+  font: 600 14px/1.5 'Inter', 'Noto Sans Tamil', sans-serif;
+}
+
+@media (max-width: 600px) {
+  .music-banner .music-banner-title, .music-announcement .music-announcement-title, .rr-hero h2 {
+    font-size: clamp(22px, 7vw, 26px);
+  }
+  .music-banner .music-banner-desc, .music-announcement .music-announcement-description, .rr-hero p {
+    font-size: 13px;
+  }
+}

@@ -1,9 +1,8 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import HomePage from './pages/HomePage'
-import IntroPage from './pages/IntroPage'
-import SplashPage from './pages/SplashPage'
 import SettingsPage from './pages/SettingsPage'
 import VideoLibraryPage from './pages/VideoLibraryPage'
+import MusicPage from './pages/MusicPage'
 import LoginPage from './pages/LoginPage'
 import AccountPage from './pages/AccountPage'
 import AccountLoadingPage from './pages/AccountLoadingPage'
@@ -13,6 +12,8 @@ import AdminPromotionsPage from './pages/AdminPromotionsPage'
 import AdminUserAccountPage from './pages/AdminUserAccountPage'
 import AdminPaymentTransactionsPage from './pages/AdminPaymentTransactionsPage'
 import AdminWebsiteAnalyticsPage from './pages/AdminWebsiteAnalyticsPage'
+import AdminMusicPage from './pages/AdminMusicPage'
+import AdminRagaRecommendationPage from './pages/AdminRagaRecommendationPage'
 import AdminGalleryVideoPreviewPage from './pages/AdminGalleryVideoPreviewPage'
 import AdminLoginPage from './pages/AdminLoginPage'
 import DailyPage from './pages/DailyPage'
@@ -29,6 +30,8 @@ import './App.css'
 function App() {
   const location = useLocation()
   const backgroundLocation = location.state?.backgroundLocation
+  const activeLocation = backgroundLocation || location
+  const homeRedirect = { pathname: '/home', search: activeLocation.search, hash: activeLocation.hash }
   const chatbotHiddenPaths = ['/splash', '/language', '/intro', '/login', '/admin-login', '/admin', '/ashtakavarga-test']
   const shouldShowChatbot = !backgroundLocation && !chatbotHiddenPaths.some((path) => (
     location.pathname === path || location.pathname.startsWith(`${path}/`)
@@ -38,11 +41,11 @@ function App() {
     <div className="app-shell">
       <Analytics />
       <WebsiteTraffic />
-      <Routes location={backgroundLocation || location}>
-        <Route path="/" element={<Navigate to="/splash" replace />} />
-        <Route path="/splash" element={<SplashPage />} />
-        <Route path="/language" element={<Navigate to="/intro" replace />} />
-        <Route path="/intro" element={<IntroPage />} />
+      <Routes location={activeLocation}>
+        <Route path="/" element={<Navigate to={homeRedirect} replace />} />
+        <Route path="/splash" element={<Navigate to={homeRedirect} replace />} />
+        <Route path="/language" element={<Navigate to={homeRedirect} replace />} />
+        <Route path="/intro" element={<Navigate to={homeRedirect} replace />} />
         <Route path="/home" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/admin-login" element={<AdminLoginPage />} />
@@ -59,12 +62,15 @@ function App() {
         <Route path="/admin/promotions" element={<AdminProtectedRoute><AdminPromotionsPage /></AdminProtectedRoute>} />
         <Route path="/admin/payment-transactions" element={<AdminProtectedRoute><AdminPaymentTransactionsPage /></AdminProtectedRoute>} />
         <Route path="/admin/website-analytics" element={<AdminProtectedRoute><AdminWebsiteAnalyticsPage /></AdminProtectedRoute>} />
+        <Route path="/admin/music" element={<AdminProtectedRoute><AdminMusicPage /></AdminProtectedRoute>} />
+        <Route path="/admin/raga-recommendations" element={<AdminProtectedRoute><AdminRagaRecommendationPage /></AdminProtectedRoute>} />
         <Route path="/admin/users/:userId/account" element={<AdminProtectedRoute><AdminUserAccountPage /></AdminProtectedRoute>} />
         <Route path="/admin/gallery-videos/:id/preview" element={<AdminProtectedRoute><AdminGalleryVideoPreviewPage /></AdminProtectedRoute>} />
         <Route path="/daily" element={<DailyPage />} />
         <Route path="/videos/:videoId/:slug" element={<VideoLibraryPage />} />
         <Route path="/videos/:videoId" element={<VideoLibraryPage />} />
         <Route path="/videos" element={<VideoLibraryPage />} />
+        <Route path="/music" element={<MusicPage />} />
         <Route path="/past-prediction" element={<PastPredictionPage />} />
         <Route path="/ashtakavarga-test" element={<AshtakavargaTestPage />} />
         <Route path="/settings" element={<SettingsPage />} />
@@ -72,7 +78,7 @@ function App() {
         <Route path="/privacy-policy" element={<LegalDocumentPage type="privacy" />} />
         <Route path="/refund-policy" element={<LegalDocumentPage type="refund" />} />
         <Route path="/disclaimer" element={<LegalDocumentPage type="disclaimer" />} />
-        <Route path="*" element={<Navigate to="/splash" replace />} />
+        <Route path="*" element={<Navigate to={homeRedirect} replace />} />
       </Routes>
 
       {backgroundLocation ? (

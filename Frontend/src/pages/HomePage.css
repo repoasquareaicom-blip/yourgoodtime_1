@@ -771,9 +771,18 @@
   overflow: hidden;
 }
 
+.home-footer-nav.has-music {
+  width: min(430px, calc(100% - 16px));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 @media (min-width: 760px) {
   .home-footer-nav {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-footer-nav.has-music {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -866,6 +875,58 @@
 .footer-nav-item.is-active .footer-nav-icon {
   width: 15px;
   height: 15px;
+}
+
+.footer-nav-item.footer-nav-music:not(.is-active) .footer-nav-icon {
+  color: #f2d36a;
+}
+
+.footer-nav-item.footer-nav-music:not(.is-active) .footer-nav-label {
+  color: #f6e7a8;
+}
+
+.home-footer-nav.has-music .footer-nav-label {
+  font-size: 0.56rem;
+}
+
+/* Compact launch badge beside Music in both mobile and desktop navigation. */
+.footer-nav-new-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  z-index: 2;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #f7d875, #d59a1c);
+  color: #4a2a05;
+  font-size: 0.45rem;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 7px rgba(247, 216, 117, 0.65);
+  animation: ygtMusicNewBadgePulse 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes ygtMusicNewBadgePulse {
+  0%, 100% { opacity: 0.86; transform: scale(1); box-shadow: 0 0 5px rgba(247, 216, 117, 0.45); }
+  50% { opacity: 1; transform: scale(1.08); box-shadow: 0 0 10px rgba(247, 216, 117, 0.9); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer-nav-new-badge { animation: none; }
+}
+
+@media (max-width: 360px) {
+  .home-footer-nav.has-music {
+    gap: 1px;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .home-footer-nav.has-music .footer-nav-label {
+    font-size: 0.52rem;
+  }
 }
 
 @media (min-width: 760px) {
@@ -2944,4 +3005,148 @@
   .main-home-page.is-intro-arrival .home-quick-links {
     animation: none;
   }
+}
+
+/* Music-enabled navigation: keep the four desktop items on one row. */
+@media (min-width: 900px) {
+  .home-footer-nav.has-music { grid-template-columns: repeat(4, auto); width: auto; min-width: 0; }
+  .home-footer-nav.has-music .footer-nav-label { font-size: .74rem; }
+  .home-footer-nav.has-music .footer-nav-music:not(.is-active) .footer-nav-label,
+  .home-footer-nav.has-music .footer-nav-music:not(.is-active) .footer-nav-icon { color: #80530b; }
+  .home-hero-header:has(.music-inline-nav) { width: min(1320px, calc(100% - 32px)); grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
+  .home-hero-header .music-inline-nav { position: static; transform: none; grid-column: 2; grid-row: 1; z-index: auto; }
+  .home-hero-header .music-inline-nav .footer-nav-item { min-width: 0; padding: 9px 10px; }
+  .home-hero-header:has(.music-inline-nav) .home-hero-brand { min-width: 0; }
+  .home-hero-header:has(.music-inline-nav) .home-hero-brand-copy { min-width: 0; }
+  .home-hero-header:has(.music-inline-nav) .home-hero-brand-copy h1,
+  .home-hero-header:has(.music-inline-nav) .home-hero-brand-copy p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 900px) and (max-width: 1100px) {
+  .home-hero-header .music-inline-nav .footer-nav-icon { display: none; }
+  .home-hero-header .music-inline-nav .footer-nav-item { padding: 9px 7px; }
+}
+@media (max-width: 899px) {
+  .home-footer-nav.has-music { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .home-footer-nav.has-music .footer-nav-chat { display: grid; }
+  .home-footer-nav.has-music .footer-nav-label { font-size: .65rem; }
+}
+
+/* A transformed fixed header would trap its fixed mobile navigation. */
+.main-home-page .home-hero-header,
+.music-page .home-hero-header {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  transform: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+@media (max-width: 899px) {
+  .main-home-page .home-hero-header,
+  .music-page .home-hero-header { overflow: visible; }
+}
+
+
+/* Homepage service showcase: scoped to the home page only. */
+.main-home-page .home-services-heading {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 12px 4px 8px;
+}
+.main-home-page .home-services-heading > span {
+  color: #89560d;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.main-home-page .home-services-heading h2 {
+  margin: 6px 0 0;
+  color: #173466;
+  font-size: clamp(1.25rem, 2.3vw, 1.8rem);
+  line-height: 1.25;
+}
+.main-home-page .home-quick-links { gap: 14px; }
+.main-home-page .home-quick-link {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  padding: 0 0 16px;
+  border: 1px solid #e4c78b;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffdf8, #fff4dc);
+  box-shadow: 0 8px 22px #80500e18;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.main-home-page .service-artwork {
+  height: 112px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #ffe6a85c, transparent 72%), linear-gradient(90deg, #24150788, #38200f22), url('../assets/intro-bg.png') center / cover;
+  border-bottom: 1px solid #d9b66d;
+}
+.main-home-page .service-artwork img {
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+  background: transparent;
+  filter: drop-shadow(0 3px 9px #ffcf7566);
+  justify-self: center;
+  align-self: center;
+}
+.main-home-page .quick-link-copy { text-align: center; padding: 16px 14px 12px; gap: 8px; align-content: start; }
+.main-home-page .quick-link-copy strong { font-size: 1.12rem; line-height: 1.25; }
+.main-home-page .quick-link-copy small { font-size: .88rem; line-height: 1.45; font-weight: 500; }
+.main-home-page .quick-link-action {
+  margin: 0 16px;
+  min-height: 42px;
+  height: auto;
+  padding: 10px 12px;
+  font-size: .88rem;
+  color: #402609;
+  background: linear-gradient(180deg, #ffd77e, #efad37);
+  border-radius: 9px;
+  white-space: normal;
+}
+.main-home-page .quick-link-action span { margin-left: 5px; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .main-home-page .home-quick-link:hover { transform: translateY(-3px); box-shadow: 0 12px 26px #a66c1638; }
+}
+@media (min-width: 900px) {
+  .main-home-page .home-hero-shell { padding-top: 104px; row-gap: 16px; }
+  .main-home-page .hero-insight-card { min-height: 310px; padding: 22px 0; }
+  .main-home-page .hero-text-slider { min-height: clamp(180px, 14vw, 250px); }
+  .main-home-page .hero-text-group { font-size: clamp(2.35rem, 3.4vw, 3.8rem); }
+  .main-home-page .hero-subtitle { margin-top: 8px; }
+  .main-home-page .home-content-area { margin-top: 6px; padding-top: 20px; }
+  .main-home-page .home-content-panel { padding-top: 14px; }
+}
+@media (max-width: 899px) {
+  .main-home-page .home-quick-link { grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: auto auto; padding: 0 0 10px; }
+  .main-home-page .service-artwork { grid-row: 1 / 3; height: 100%; min-height: 112px; border-bottom: 0; border-right: 1px solid #d9b66d; }
+  .main-home-page .service-artwork img { width: 72px; height: 72px; }
+  .main-home-page .quick-link-copy { text-align: left; padding: 12px 12px 8px; }
+  .main-home-page .quick-link-copy strong { font-size: 1rem; }
+  .main-home-page .quick-link-copy small { font-size: .8rem; }
+  .main-home-page .quick-link-action { grid-column: 2; margin: 0 12px; min-height: 38px; font-size: .8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .main-home-page .home-quick-link { transition: none; }
+}
+
+/* Compact homepage typography; keep mobile controls comfortably sized. */
+.main-home-page .home-services-heading h2 { font-size: clamp(1.15rem, 2vw, 1.55rem); }
+.main-home-page .quick-link-copy strong { font-size: 1rem; }
+.main-home-page .quick-link-copy small { font-size: .82rem; }
+.main-home-page .quick-link-copy { padding-block: 12px 10px; }
+.main-home-page .quick-link-action { font-size: .82rem; }
+@media (min-width: 900px) {
+  .main-home-page .hero-text-group { font-size: clamp(2rem, 2.9vw, 3.25rem); }
+  .main-home-page .hero-text-slider { min-height: clamp(155px, 12vw, 215px); }
+  .main-home-page .hero-insight-card { min-height: 275px; padding: 16px 0; }
+  .main-home-page .hero-reading-core strong { font-size: 1.3rem; }
+  .main-home-page .hero-trust-glass p { font-size: .85rem; }
+  .main-home-page .past-prediction-btn { font-size: .9rem; }
+  .main-home-page .service-artwork { height: 100px; }
+  .main-home-page .service-artwork img { width: 82px; height: 82px; }
 }

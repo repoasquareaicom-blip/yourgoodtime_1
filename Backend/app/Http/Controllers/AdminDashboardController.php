@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Services\Prediction\IdentityVideoRecoveryService;
 use App\Services\Prediction\PredictionInspectService;
 use App\Services\Prediction\PredictionRegenerationService;
+use App\Services\PredictionRequestProcessor;
+use Illuminate\Support\Facades\Cache;
 use App\Support\PredictionViewerSignature;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -54,41 +56,37 @@ class AdminDashboardController extends Controller
     {
         $predictionRows = PredictionFeedback::query()
             ->whereNotNull('rating')
-            ->get(['prediction_type', 'rating'])
-            ->map(fn (PredictionFeedback $feedback): array => [
-                'category' => strtolower((string) $feedback->prediction_type) === 'future' ? 'future' : 'past',
-                'rating' => (float) $feedback->rating,
-            ]);
+            ->select('prediction_type', 'rating')->selectRaw('COUNT(*) AS total')
+            ->groupBy('prediction_type', 'rating')->get();
 
         $templeRows = TempleRemedyRequest::query()
             ->whereNotNull('feedback_rating')
-            ->get(['feedback_rating'])
-            ->map(fn (TempleRemedyRequest $request): array => [
-                'category' => 'temple_remedy',
-                'rating' => (float) $request->feedback_rating,
-            ]);
+            ->select('feedback_rating AS rating')->selectRaw('COUNT(*) AS total')
+            ->groupBy('feedback_rating')->get();
 
-        $rows = $predictionRows->concat($templeRows)->values();
-        $average = fn ($items): ?float => $items->count() ? round((float) $items->avg('rating'), 1) : null;
+        $totals = array_fill_keys(['overall', 'past', 'future', 'temple_remedy'], ['count' => 0, 'points' => 0]);
+        $stars = array_fill_keys(range(1, 5), 0);
+        foreach ($predictionRows->concat($templeRows) as $row) {
+            $category = $row instanceof TempleRemedyRequest ? 'temple_remedy'
+                : (strtolower((string) $row->prediction_type) === 'future' ? 'future' : 'past');
+            $rating = (int) $row->rating;
+            $count = (int) $row->total;
+            foreach (['overall', $category] as $scope) {
+                $totals[$scope]['count'] += $count;
+                $totals[$scope]['points'] += $rating * $count;
+            }
+            if (isset($stars[$rating])) {
+                $stars[$rating] += $count;
+            }
+        }
 
-        return [
-            'overall' => [
-                'average' => $average($rows),
-                'count' => $rows->count(),
-            ],
-            'past' => [
-                'average' => $average($rows->where('category', 'past')),
-                'count' => $rows->where('category', 'past')->count(),
-            ],
-            'future' => [
-                'average' => $average($rows->where('category', 'future')),
-                'count' => $rows->where('category', 'future')->count(),
-            ],
-            'temple_remedy' => [
-                'average' => $average($rows->where('category', 'temple_remedy')),
-                'count' => $rows->where('category', 'temple_remedy')->count(),
-            ],
-        ];
+        $summary = array_map(fn (array $total): array => [
+            'average' => $total['count'] ? round($total['points'] / $total['count'], 1) : null,
+            'count' => $total['count'],
+        ], $totals);
+        $summary['distribution'] = array_values($stars);
+
+        return $summary;
     }
 
     public function users(): JsonResponse
@@ -311,6 +309,7 @@ class AdminDashboardController extends Controller
             'success' => true,
             'data' => [
                 'request' => $this->predictionRequestPayload($predictionRequest),
+                'has_account' => filled($predictionRequest->email) && User::where('email', $predictionRequest->email)->exists(),
                 'result' => $result ? $this->predictionResultPayload($result) : null,
                 'entitlement' => $entitlement ? $this->entitlementPayload($entitlement) : null,
                 'period' => $period,
@@ -379,15 +378,67 @@ class AdminDashboardController extends Controller
         ]);
     }
 
+    public function retryPastPrediction(
+        PredictionRequest $predictionRequest,
+        PredictionRequestProcessor $processor,
+        PredictionRegenerationService $regeneration
+    ): JsonResponse {
+        $lock = Cache::lock('retry-past:'.$predictionRequest->id, 600);
+        if (! $lock->get()) {
+            return response()->json(['success' => false, 'message' => 'A retry is already running.'], 409);
+        }
+
+        try {
+            $predictionRequest->refresh();
+            if ($predictionRequest->prediction_type !== 'past' || $predictionRequest->status !== 'failed'
+                || $predictionRequest->results()->where('prediction_type', 'past')->where('status', 'completed')->exists()) {
+                return response()->json(['success' => false, 'message' => 'Only failed past requests without a completed result can be retried.'], 409);
+            }
+
+            $stage = 'astrology';
+            try {
+                $processor->recoverPastData($predictionRequest);
+                $stage = 'prediction';
+                $savedResult = DB::transaction(function () use ($predictionRequest, $regeneration) {
+                    $result = $regeneration->regenerate($predictionRequest, 'past', null, $regeneration->currentVersion('past'), true);
+                    $predictionRequest->update(['status' => 'completed', 'completed_at' => now(), 'error_message' => null]);
+
+                    return $result;
+                });
+            } catch (\Throwable $exception) {
+                Log::warning('Admin past prediction retry failed.', [
+                    'prediction_request_id' => $predictionRequest->id, 'stage' => $stage, 'exception' => $exception,
+                ]);
+                $message = $stage === 'prediction'
+                    ? 'Prediction generation failed. Astrology data is saved for the next retry.'
+                    : 'Unable to retrieve astrology data. Please retry later.';
+                if ($stage === 'astrology' && preg_match('/^AstrologyAPI request failed with HTTP [0-9]{3}$/', $exception->getMessage())) {
+                    $message = $exception->getMessage();
+                } elseif ($exception instanceof \Illuminate\Http\Client\ConnectionException) {
+                    $message = 'AstrologyAPI connection failed or timed out. Please retry later.';
+                } elseif ($exception->getMessage() === 'Saved birth details are incomplete.') {
+                    $message = $exception->getMessage();
+                }
+                $predictionRequest->refresh()->update(['error_message' => $message, 'completed_at' => null]);
+
+                return response()->json(['success' => false, 'message' => $message], 422);
+            }
+
+            return $this->pastResultResponse($predictionRequest, $savedResult, 'Past prediction recovered successfully.');
+        } finally {
+            $lock->release();
+        }
+    }
+
     public function regeneratePastPrediction(
         Request $request,
         PredictionRequest $predictionRequest,
         PredictionRegenerationService $predictionRegenerationService
     ): JsonResponse {
-        if ($predictionRequest->prediction_type !== 'past') {
+        if ($predictionRequest->prediction_type !== 'past' || $predictionRequest->status !== 'completed') {
             return response()->json([
                 'success' => false,
-                'message' => 'Only past prediction requests can be regenerated from this action.',
+                'message' => 'Only completed past prediction requests can be regenerated from this action.',
             ], 422);
         }
 
@@ -411,16 +462,22 @@ class AdminDashboardController extends Controller
             ], 422);
         }
 
-        $predictionRequest->loadMissing('results');
+        return $this->pastResultResponse($predictionRequest, $savedResult, 'Past prediction regenerated successfully.');
+    }
+
+    private function pastResultResponse(PredictionRequest $predictionRequest, PredictionResult $savedResult, string $message): JsonResponse
+    {
+        $predictionRequest->load('results');
         $savedResult = app(IdentityVideoRecoveryService::class)->ensureIdentityVideo($savedResult);
         $feedback = $this->feedbackForResult($savedResult);
         $period = $this->predictionPeriod($predictionRequest, $savedResult, null);
 
         return response()->json([
             'success' => true,
-            'message' => 'Past prediction regenerated successfully.',
+            'message' => $message,
             'data' => [
                 'request' => $this->predictionRequestPayload($predictionRequest),
+                'has_account' => filled($predictionRequest->email) && User::where('email', $predictionRequest->email)->exists(),
                 'result' => $this->predictionResultPayload($savedResult),
                 'entitlement' => null,
                 'period' => $period,

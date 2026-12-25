@@ -20,6 +20,7 @@ class AdminStatisticsController extends Controller
             'cohort' => ['sometimes', Rule::in(['recent', 'unsent', 'today', 'today-unsent', 'today-sent'])],
             'summary' => ['sometimes', 'boolean'],
             'page' => ['sometimes', 'integer', 'min:1'],
+            'limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
         $users = User::query()->latest('users.created_at')->latest('users.id');
         if (! isset($filters['cohort'])) {
@@ -52,7 +53,8 @@ class AdminStatisticsController extends Controller
         }
 
         $columns = ['users.id', 'users.name', 'users.email', 'users.created_at'];
-        $recipients = $users->select($columns)->withBirthDate()->paginate(10);
+        $limit = $cohort === 'recent' ? ($filters['limit'] ?? 10) : 10;
+        $recipients = $users->select($columns)->withBirthDate()->paginate($limit);
         $messages = DB::table('users')
             ->join('customer_email_messages AS mail', fn ($join) => $join
                 ->on('mail.recipient_user_id', '=', 'users.id')

@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -274,12 +275,29 @@ class PredictionResultApiTest extends TestCase
             ->assertJsonPath('data.prediction_videos.0.video_ids.0', '443');
     }
 
-    public function test_old_result_recovers_missing_identity_video_from_stored_astrology(): void
+    public static function identityVideoRecoveryCases(): array
+    {
+        return [
+            'Purva Bhadrapad spelling' => ['Aries', 'Pisces', 'Purva Bhadrapad', 'Poorvabhadrapada', '34'],
+            'Mrigshira spelling' => ['Libra', 'Taurus', 'Mrigshira', 'Mrigasira', '35'],
+        ];
+    }
+
+    #[DataProvider('identityVideoRecoveryCases')]
+    public function test_old_result_recovers_missing_identity_video_from_stored_astrology(
+        string $lagnam,
+        string $rasi,
+        string $nakshatra,
+        string $mappedNakshatra,
+        string $videoId,
+    ): void
     {
         $this->fakeNakshatraLagnamWorkbook();
         $predictionRequest = $this->predictionRequest14();
+        $data = $this->productionShapedNormalizedData();
+        $data['identity'] = array_replace($data['identity'], compact('lagnam', 'rasi', 'nakshatra'));
         $predictionRequest->forceFill([
-            'normalized_astrology_data' => $this->productionShapedNormalizedData(),
+            'normalized_astrology_data' => $data,
         ])->save();
         $predictionVideos = [
             [
@@ -309,15 +327,15 @@ class PredictionResultApiTest extends TestCase
         $this->getJson("/api/predictions/{$predictionRequest->id}/result?type=past&request_uuid={$predictionRequest->request_uuid}")
             ->assertOk()
             ->assertJsonPath('data.result_id', $storedResult->id)
-            ->assertJsonPath('data.identity_video.video_id', '34')
+            ->assertJsonPath('data.identity_video.video_id', $videoId)
             ->assertJsonPath('data.identity_video.source.file', 'nakshatra_lagnam.xlsx')
             ->assertJsonPath('data.identity_video.source.sheet', 'Rule001')
-            ->assertJsonPath('data.identity_video.source.nakshatra', 'Poorvabhadrapada')
+            ->assertJsonPath('data.identity_video.source.nakshatra', $mappedNakshatra)
             ->assertJsonPath('data.prediction_videos.0.video_ids.0', '443');
 
         $storedResult->refresh();
-        $this->assertSame('34', $storedResult->identity_video_id);
-        $this->assertSame('34', data_get($storedResult->result_payload, 'identity_video.video_id'));
+        $this->assertSame($videoId, $storedResult->identity_video_id);
+        $this->assertSame($videoId, data_get($storedResult->result_payload, 'identity_video.video_id'));
         $this->assertSame($predictionVideos, data_get($storedResult->result_payload, 'prediction_videos'));
     }
 
@@ -738,6 +756,100 @@ class PredictionResultApiTest extends TestCase
         $this->assertSame('00034', $storedResult->identity_video_id);
         $this->assertSame('00034', data_get($storedResult->result_payload, 'identity_video.video_id'));
         $this->assertSame('nakshatra_lagnam.xlsx', data_get($storedResult->result_payload, 'identity_video.source.file'));
+    }
+
+    private function failedPastRequest(): PredictionRequest
+    {
+        $request = $this->predictionRequest14();
+        $request->update([
+            'status' => 'failed', 'completed_at' => null,
+            'raw_astrology_response' => null, 'normalized_astrology_data' => null,
+            'error_message' => 'AstrologyAPI request failed with HTTP 504',
+        ]);
+
+        return $request;
+    }
+
+    private function retryAdmin(): AdminUser
+    {
+        return AdminUser::query()->create([
+            'name' => 'Admin', 'email' => 'retry@example.com',
+            'password' => Hash::make('secret123'), 'is_active' => true,
+        ]);
+    }
+
+    public function test_admin_retry_recovers_failed_past_request_once(): void
+    {
+        $this->seedSuccessfulPredictionData();
+        $request = $this->failedPastRequest();
+        $api = $this->mock(\App\Services\AstrologyApiService::class);
+        $api->shouldReceive('fetchPastPredictionBundle')->once()->with($request->birth_payload)->andReturn(['astro_details' => ['ascendant' => 'Mesha']]);
+        $api->shouldReceive('normalizePastPredictionData')->once()->andReturn($this->normalizedData());
+        $api->shouldReceive('pastPredictionApiCallCount')->once()->andReturn(5);
+
+        $url = "/api/admin/prediction-requests/{$request->id}/retry-past";
+        $this->postJson($url)->assertUnauthorized();
+        $this->actingAs($this->retryAdmin(), 'sanctum')->postJson($url)
+            ->assertOk()->assertJsonPath('data.request.id', $request->id)
+            ->assertJsonPath('data.request.status', 'completed')
+            ->assertJsonPath('data.has_account', false)
+            ->assertJsonPath('data.result.status', 'completed');
+        $this->assertNull($request->refresh()->error_message);
+        $this->assertNotNull($request->completed_at);
+        $this->assertSame(5, $request->api_call_count);
+        $this->postJson($url)->assertConflict();
+        $this->assertDatabaseCount('prediction_requests', 1);
+        $this->assertDatabaseCount('prediction_results', 1);
+    }
+
+    public function test_retry_reuses_saved_astrology_after_a_generation_failure(): void
+    {
+        $request = $this->failedPastRequest();
+        $request->update([
+            'raw_astrology_response' => ['astro_details' => ['ascendant' => 'Mesha']],
+            'normalized_astrology_data' => $this->normalizedData(),
+        ]);
+        $this->mock(\App\Services\AstrologyApiService::class)->shouldNotReceive('fetchPastPredictionBundle');
+        $this->mock(\App\Services\Prediction\PredictionEngineService::class)
+            ->shouldReceive('preparePredictionTimeline')->once()->andThrow(new \RuntimeException('Generation failed'));
+        $url = "/api/admin/prediction-requests/{$request->id}/retry-past";
+        $this->actingAs($this->retryAdmin(), 'sanctum')->postJson($url)
+            ->assertUnprocessable()->assertJsonPath('message', 'Prediction generation failed. Astrology data is saved for the next retry.');
+        $this->assertSame('failed', $request->refresh()->status);
+        $this->assertNotEmpty($request->normalized_astrology_data);
+        $this->assertDatabaseCount('prediction_results', 0);
+
+        $this->app->forgetInstance(\App\Services\Prediction\PredictionEngineService::class);
+        $this->seedSuccessfulPredictionData();
+        $this->postJson($url)->assertOk()->assertJsonPath('data.request.status', 'completed');
+    }
+
+    public function test_admin_retry_rejects_concurrent_attempts(): void
+    {
+        $request = $this->failedPastRequest();
+        $lock = \Illuminate\Support\Facades\Cache::lock('retry-past:'.$request->id, 600);
+        $this->assertTrue($lock->get());
+        try {
+            $this->actingAs($this->retryAdmin(), 'sanctum')
+                ->postJson("/api/admin/prediction-requests/{$request->id}/retry-past")
+                ->assertConflict();
+            $this->assertSame('failed', $request->refresh()->status);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_admin_retry_remains_available_after_provider_timeout(): void
+    {
+        $request = $this->failedPastRequest();
+        config(['services.astrology.access_token' => 'test', 'services.astrology.base_url' => 'https://example.test']);
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response('', 504)]);
+        $this->actingAs($this->retryAdmin(), 'sanctum')
+            ->postJson("/api/admin/prediction-requests/{$request->id}/retry-past")
+            ->assertUnprocessable()->assertJsonPath('message', 'AstrologyAPI request failed with HTTP 504');
+        $this->assertSame('failed', $request->refresh()->status);
+        $this->assertNull($request->completed_at);
+        $this->assertDatabaseCount('prediction_results', 0);
     }
 
     public function test_admin_individual_regenerate_past_sets_current_global_version(): void
@@ -1205,6 +1317,7 @@ class PredictionResultApiTest extends TestCase
             ['Nakshatra', 'Rasi', 'Lagnam', 'VideoId'],
             ['Swati', 'Pisces', 'Aries', '34'],
             ['Poorvabhadrapada', 'Pisces', 'Aries', '34'],
+            ['Mrigasira', 'RISHABAM', 'THULAM', '35'],
         ]);
 
         (new Xlsx($spreadsheet))->save($directory.DIRECTORY_SEPARATOR.'nakshatra_lagnam.xlsx');

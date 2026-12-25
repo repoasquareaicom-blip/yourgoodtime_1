@@ -147,6 +147,25 @@ class AdminStatisticsTest extends TestCase
             ->assertJsonMissingPath('data.0.password');
     }
 
+    public function test_recent_user_cohort_supports_dashboard_row_limits(): void
+    {
+        $users = User::factory()->count(101)->create(['created_at' => now()]);
+        $this->actingAs($this->admin(), 'sanctum');
+
+        foreach ([10, 25, 100] as $limit) {
+            $this->getJson("/api/admin/users/recent?cohort=recent&summary=1&limit={$limit}")
+                ->assertOk()
+                ->assertJsonCount($limit, 'recipients.data')
+                ->assertJsonPath('recipients.total', 101)
+                ->assertJsonPath('recipients.data.0.id', $users->last()->id)
+                ->assertJsonPath('counts.unsent', 101);
+        }
+
+        $this->getJson('/api/admin/users/recent?cohort=unsent&limit=25')
+            ->assertOk()->assertJsonCount(10, 'recipients.data');
+        $this->getJson('/api/admin/users/recent?cohort=recent&limit=101')->assertUnprocessable();
+    }
+
     public function test_email_recipient_counts_and_templates_use_successful_sends_and_the_india_calendar(): void
     {
         config(['app.timezone' => 'UTC']);

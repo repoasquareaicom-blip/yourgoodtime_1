@@ -8,6 +8,8 @@ function PlaceAutocomplete({
   onSelect,
   required = false,
   disabled = false,
+  placeholder = 'Select exact birth address',
+  describedBy,
 }) {
   const listboxId = useId()
   const abortRef = useRef(null)
@@ -273,7 +275,8 @@ function PlaceAutocomplete({
           onTouchStart={unlockBrowserHistory}
           onFocus={handleFocus}
           onKeyDown={handleKeyDown}
-          placeholder="Select exact birth address"
+          placeholder={placeholder}
+          aria-describedby={describedBy}
           name={`ygt-birth-place-${listboxId}`}
           autoComplete="off"
           autoCorrect="off"

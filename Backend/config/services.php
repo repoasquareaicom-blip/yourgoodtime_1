@@ -88,6 +88,12 @@ return [
         'business_timezone' => env('PREDICTION_BUSINESS_TIMEZONE', 'Asia/Kolkata'),
     ],
 
+    'raga_lab_audit' => [
+        // Full provider payload capture is OFF by default until provider response-storage permission is approved.
+        'capture_api_payloads' => filter_var(env('RAGA_LAB_CAPTURE_API_PAYLOADS', false), FILTER_VALIDATE_BOOLEAN),
+        'payload_retention_days' => max(1, (int) env('RAGA_LAB_API_PAYLOAD_RETENTION_DAYS', 30)),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

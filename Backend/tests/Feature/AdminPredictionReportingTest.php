@@ -9,6 +9,7 @@ use App\Models\PredictionFeedback;
 use App\Models\PredictionProduct;
 use App\Models\PredictionRequest;
 use App\Models\PredictionResult;
+use App\Models\TempleRemedyRequest;
 use App\Models\User;
 use App\Services\AstrologyApiService;
 use App\Services\Prediction\AgeWorkbookResolver;
@@ -100,6 +101,37 @@ class AdminPredictionReportingTest extends TestCase
             ->assertJsonPath('data.prediction_data.0.excel_row_number', 'Not recorded')
             ->assertJsonPath('data.prediction_data.0.dasha', 'Not recorded')
             ->assertJsonPath('data.identity_video.0.excel_row_number', 7);
+    }
+
+    public function test_rating_analytics_combines_feedback_and_reports_a_weighted_average(): void
+    {
+        foreach (['past' => 5, 'future' => 1] as $type => $rating) {
+            $request = $this->predictionRequest(User::factory()->create(), $type);
+            $result = $this->predictionResult($request, $type, []);
+            PredictionFeedback::query()->create([
+                'prediction_request_id' => $request->id,
+                'prediction_result_id' => $result->id,
+                'prediction_type' => $type,
+                'rating' => $rating,
+                'accuracy_band' => $rating === 5 ? 'high' : 'low',
+                'submitted_at' => now(),
+            ]);
+        }
+        $user = User::factory()->create();
+        foreach ([4, 4, null] as $rating) {
+            TempleRemedyRequest::query()->create([
+                'user_id' => $user->id, 'problem_text' => 'Sample request', 'status' => 'COMPLETED',
+                'payment_enabled' => false, 'currency' => 'INR', 'payment_status' => 'NOT_REQUIRED',
+                'submitted_at' => now(), 'feedback_rating' => $rating,
+            ]);
+        }
+
+        $this->actingAs($this->admin(), 'sanctum')->getJson('/api/admin/overview')->assertOk()
+            ->assertJsonPath('data.cards.ratings.overall', ['average' => 3.5, 'count' => 4])
+            ->assertJsonPath('data.cards.ratings.past', ['average' => 5, 'count' => 1])
+            ->assertJsonPath('data.cards.ratings.future', ['average' => 1, 'count' => 1])
+            ->assertJsonPath('data.cards.ratings.temple_remedy', ['average' => 4, 'count' => 2])
+            ->assertJsonPath('data.cards.ratings.distribution', [1, 0, 0, 2, 1]);
     }
 
     public function test_admin_prediction_detail_uses_identity_video_column_when_payload_trace_is_missing(): void

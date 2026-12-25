@@ -1,4 +1,6 @@
 <?php
+
+use App\Http\Controllers\PersonalizedMusicController;
 use App\Http\Controllers\AdminContactQueryController;
 use App\Http\Controllers\AdminCustomerEmailController;
 use App\Http\Controllers\AdminPromotionsController;
@@ -19,6 +21,10 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\FutureAccessController;
 use App\Http\Controllers\FutureVideoManualPaymentController;
 use App\Http\Controllers\GalleryVideoController;
+use App\Http\Controllers\MusicController;
+use App\Http\Controllers\MusicAnalyticsController;
+use App\Http\Controllers\AdminMusicController;
+use App\Http\Controllers\AdminMusicImportController;
 use App\Http\Controllers\InternalMailController;
 use App\Http\Controllers\MyAccountPredictionController;
 use App\Http\Controllers\PaymentController;
@@ -30,6 +36,7 @@ use App\Http\Controllers\TempleRemedyController;
 use App\Http\Controllers\WebsiteTrafficController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AdminPredictionExcelValidationController;
+use App\Http\Controllers\AdminRagaRecommendationController;
 use App\Http\Controllers\AshtakavargaResearchController;
 
 Route::post('/contact-queries', [ContactQueryController::class, 'store'])->middleware('throttle:8,1');
@@ -61,6 +68,20 @@ Route::get('/prediction-products/future/active', [PredictionProductController::c
 Route::get('/payment-method-settings/future-video', [FutureVideoManualPaymentController::class, 'paymentSettings']);
 Route::get('/payment-method-settings/future-video/qr-download', [FutureVideoManualPaymentController::class, 'downloadQr']);
 Route::get('/gallery/videos', [GalleryVideoController::class, 'index']);
+Route::prefix('music')->group(function (): void {
+    Route::prefix('personalized')->middleware('throttle:'.config('music.requests_per_minute').',1,public-music')->group(function (): void {
+        Route::get('/questions', [PersonalizedMusicController::class, 'questions']);
+        Route::post('/horoscope', [PersonalizedMusicController::class, 'horoscope']);
+        Route::post('/question', [PersonalizedMusicController::class, 'question']);
+    });
+    Route::post('/rasi-view', [MusicAnalyticsController::class, 'record']);
+    Route::get('/config', [MusicController::class, 'config']);
+    Route::get('/rasis', [MusicController::class, 'rasis']);
+    Route::get('/rasis/{rasiCode}', [MusicController::class, 'showRasi']);
+    Route::get('/rasis/{rasiCode}/songs', [MusicController::class, 'songs']);
+    Route::get('/directors', [MusicController::class, 'directors']);
+    Route::get('/banner-messages', [MusicController::class, 'bannerMessages']);
+});
 Route::post('/gallery/videos/{galleryVideo}/view', [GalleryVideoController::class, 'view']);
 Route::post('/gallery/videos/{galleryVideo}/like', [GalleryVideoController::class, 'like']);
 Route::get('/astrologer-appointments/config', [AstrologerAppointmentController::class, 'config']);
@@ -140,6 +161,7 @@ Route::prefix('admin')
             Route::get('/prediction-requests/{predictionRequest}/details', [AdminDashboardController::class, 'predictionRequestDetails']);
             Route::post('/prediction-requests/{predictionRequest}/playback-url', [ProtectedVideoController::class, 'adminRequestPlaybackUrl']);
             Route::get('/prediction-requests/{predictionRequest}/inspect', [AdminDashboardController::class, 'inspectPredictionRequest']);
+            Route::post('/prediction-requests/{predictionRequest}/retry-past', [AdminDashboardController::class, 'retryPastPrediction']);
             Route::post('/prediction-requests/{predictionRequest}/regenerate-past', [AdminDashboardController::class, 'regeneratePastPrediction']);
             Route::get('/prediction-regeneration-settings', [AdminDashboardController::class, 'predictionRegenerationSettings']);
             Route::post('/prediction-regeneration-settings/{predictionType}/mark', [AdminDashboardController::class, 'markPredictionRegeneration']);
@@ -193,6 +215,56 @@ Route::prefix('admin')
                 '/prediction-excel-validator/validate',
                 [AdminPredictionExcelValidationController::class, 'validateExcel']
             );
+
+            Route::prefix('raga-recommendations')->group(function (): void {
+                Route::get('/config', [AdminRagaRecommendationController::class, 'config']);
+                Route::get('/questions', [AdminRagaRecommendationController::class, 'questions']);
+                Route::get('/question-context', [AdminRagaRecommendationController::class, 'questionContext']);
+                Route::post('/dasha-bhukti', [AdminRagaRecommendationController::class, 'dashaBhukti']);
+                Route::post('/question', [AdminRagaRecommendationController::class, 'questionRecommendation']);
+                Route::post('/horoscope', [AdminRagaRecommendationController::class, 'horoscope']);
+                Route::post('/horoscope-question', [AdminRagaRecommendationController::class, 'horoscopeQuestion']);
+                Route::get('/history', [AdminRagaRecommendationController::class, 'history']);
+                Route::get('/history/{id}', [AdminRagaRecommendationController::class, 'showHistory'])->whereNumber('id');
+                Route::post('/history/{id}/load-bhukti', [AdminRagaRecommendationController::class, 'loadBhukti'])->whereNumber('id');
+                Route::post('/history/{id}/load-complete-timeline', [AdminRagaRecommendationController::class, 'loadCompleteTimeline'])->whereNumber('id');
+                Route::post('/history/{id}/recalculate', [AdminRagaRecommendationController::class, 'recalculateHistory'])->whereNumber('id');
+                Route::get('/recommendation-history', [AdminRagaRecommendationController::class, 'recommendationHistory']);
+                Route::get('/recommendation-history/{id}', [AdminRagaRecommendationController::class, 'showRecommendationHistory'])->whereNumber('id');
+                Route::get('/recommendation-history/{id}/validate', [AdminRagaRecommendationController::class, 'validateRecommendation'])->whereNumber('id');
+                Route::post('/recommendation-history/{id}/retest', [AdminRagaRecommendationController::class, 'retestRecommendation'])->whereNumber('id');
+                Route::get('/api-history', [AdminRagaRecommendationController::class, 'apiHistory']);
+                Route::get('/api-history/{id}/payload', [AdminRagaRecommendationController::class, 'apiPayload'])->whereNumber('id');
+                Route::get('/analytics-summary', [AdminRagaRecommendationController::class, 'analyticsSummary']);
+            });
+
+            Route::prefix('music')->group(function (): void {
+                Route::get('/recommendation-analytics', [MusicAnalyticsController::class, 'recommendations']);
+                Route::get('/analytics', [MusicAnalyticsController::class, 'index']);
+                Route::get('/dashboard', [AdminMusicController::class, 'dashboard']);
+                Route::get('/filters', [AdminMusicController::class, 'filters']);
+                Route::get('/songs', [AdminMusicController::class, 'songs']);
+                Route::get('/songs/{song}', [AdminMusicController::class, 'showSong'])->whereNumber('song');
+                Route::put('/songs/{song}', [AdminMusicController::class, 'updateSong'])->whereNumber('song');
+
+                Route::get('/rasis', [AdminMusicController::class, 'rasis']);
+                Route::put('/rasis/{rasi}', [AdminMusicController::class, 'updateRasi'])->whereNumber('rasi');
+
+                Route::get('/ragas', [AdminMusicController::class, 'ragas']);
+                Route::post('/ragas', [AdminMusicController::class, 'storeRaga']);
+                Route::put('/ragas/{raga}', [AdminMusicController::class, 'updateRaga'])->whereNumber('raga');
+
+                Route::get('/directors', [AdminMusicController::class, 'directors']);
+                Route::post('/directors', [AdminMusicController::class, 'storeDirector']);
+                Route::put('/directors/{director}', [AdminMusicController::class, 'updateDirector'])->whereNumber('director');
+
+                Route::get('/imports/history', [AdminMusicImportController::class, 'history']);
+                Route::get('/imports/history/{upload}', [AdminMusicImportController::class, 'historyShow'])->whereNumber('upload');
+                Route::get('/imports/history/{upload}/errors', [AdminMusicImportController::class, 'historyErrors'])->whereNumber('upload');
+                Route::post('/imports/template', [AdminMusicImportController::class, 'template']);
+                Route::post('/imports/validate', [AdminMusicImportController::class, 'validateUpload']);
+                Route::post('/imports/confirm', [AdminMusicImportController::class, 'confirm']);
+            });
         });
     });
 

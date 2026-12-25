@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import AuthenticationLoader from './AuthenticationLoader'
+import WebsiteTraffic from './WebsiteTraffic'
 import { getCurrentUser } from '../../services/authService'
 import { isLoggedIn, removeToken, removeUser, saveUser } from '../../utils/auth'
 
@@ -60,7 +61,7 @@ function ProtectedRoute({ children }) {
     )
   }
 
-  return children
+  return <><WebsiteTraffic customer />{children}</>
 }
 
 export default ProtectedRoute

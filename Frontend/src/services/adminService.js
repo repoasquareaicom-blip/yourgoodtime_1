@@ -11,8 +11,13 @@ export async function fetchAdminStatistics(params, signal) {
   return response.data.data
 }
 
+export async function fetchMusicAnalytics(params, signal) {
+  const response = await adminApi.get('/admin/music/recommendation-analytics', { params, signal })
+  return response.data.data
+}
+
 export async function fetchAdminWebsiteTraffic(params, signal) {
-  const response = await adminApi.get('/admin/website-traffic', { params, signal })
+  const response = await adminApi.get('/admin/website-traffic', { params: { ...params, include_music: 0 }, signal })
   return response.data.data
 }
 
@@ -30,11 +35,11 @@ export const adminEmailCohorts = {
   'birthdays-tomorrow': 'Birthdays tomorrow',
 }
 
-export async function fetchAdminEmailRecipients({ cohort, page, summary }, signal) {
+export async function fetchAdminEmailRecipients({ cohort, page, summary, limit }, signal) {
   if (cohort === 'birthdays-today' || cohort === 'birthdays-tomorrow') {
     return fetchAdminPromotionBirthdays({ range: cohort === 'birthdays-today' ? 'today' : 'tomorrow', page }, signal)
   }
-  const response = await adminApi.get('/admin/users/recent', { params: { cohort, page, summary }, signal })
+  const response = await adminApi.get('/admin/users/recent', { params: { cohort, page, summary, limit }, signal })
   return response.data
 }
 
@@ -219,6 +224,12 @@ export async function inspectAdminPredictionRequest(requestId, params = {}) {
   })
 
   return response.data?.data
+}
+
+export async function retryAdminPastPrediction(requestId) {
+  const response = await adminApi.post(`/admin/prediction-requests/${requestId}/retry-past`, {}, { timeout: 540000 })
+
+  return response.data
 }
 
 export async function regenerateAdminPastPrediction(requestId) {

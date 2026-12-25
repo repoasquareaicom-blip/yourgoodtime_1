@@ -5,6 +5,8 @@ import HeaderAuthActions from '../components/common/HeaderAuthActions'
 import PrimaryNav from '../components/common/PrimaryNav'
 import TempleRemedyModal from '../components/common/TempleRemedyModal'
 import TalkToAstrologerModal from '../components/common/TalkToAstrologerModal'
+import MusicBanner from '../components/music/MusicBanner'
+import MusicAnnouncement from '../components/music/MusicAnnouncement'
 import ygtLogo from '../assets/yt-logo.png'
 import futureIcon from '../assets/future.png'
 import templeIcon from '../assets/temple.png'
@@ -22,6 +24,7 @@ const QUERY_ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024
 function HomePage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const backgroundLocation = location.state?.backgroundLocation
   const [isPastPredictionOpen, setIsPastPredictionOpen] = useState(false)
   const [isFuturePurchaseOpen, setIsFuturePurchaseOpen] = useState(false)
   const [isTempleRemedyOpen, setIsTempleRemedyOpen] = useState(false)
@@ -38,6 +41,11 @@ function HomePage() {
   const [isQuerySubmitting, setIsQuerySubmitting] = useState(false)
   const [isQueryThanks, setIsQueryThanks] = useState(false)
   const cameFromIntro = Boolean(location.state?.fromIntro)
+  const [homepageReady, setHomepageReady] = useState(false)
+
+  // The announcement is independent of music availability; it only waits for
+  // the homepage itself to be mounted.
+  useEffect(() => { setHomepageReady(true) }, [])
 
   useEffect(() => {
     if (!isLoggedIn()) return
@@ -232,6 +240,7 @@ function HomePage() {
             </div>
           </div>
 
+          <PrimaryNav inlineHeader />
           <HeaderAuthActions showCreateAccount />
         </header>
 
@@ -259,9 +268,6 @@ function HomePage() {
 
           </div>
 
-          <p className="hero-subtitle">
-            Start with your free personalized past prediction.
-          </p>
         </div>
 
         <div className="hero-insight-card">
@@ -285,34 +291,40 @@ function HomePage() {
           </div>
         </div>
 
+        <MusicBanner />
+
         <div className="home-content-area">
           <div className="home-content-panel">
-          <section className="home-quick-links" aria-label="Quick links">
-            <article className="home-quick-link">
-              <img src={futureIcon} alt="" />
+          <section className="home-quick-links" aria-label="Personal astrology services">
+            <div className="home-services-heading">
+              <span>Your personal astrology services</span>
+              <h2>Discover What Life Has in Store</h2>
+            </div>
+            <article className="home-quick-link service-future">
+              <div className="service-artwork"><img src={futureIcon} alt="" /></div>
               <span className="quick-link-copy">
                 <strong>Know Your Future</strong>
                 <small>Daily and yearly insights for your path</small>
               </span>
-              <button type="button" className="quick-link-action" onClick={handleFutureClick}>Get In</button>
+              <button type="button" className="quick-link-action" onClick={handleFutureClick}>Explore My Future <span aria-hidden="true">→</span></button>
             </article>
 
-            <article className="home-quick-link">
-              <img src={templeIcon} alt="" />
+            <article className="home-quick-link service-temple">
+              <div className="service-artwork"><img src={templeIcon} alt="" /></div>
               <span className="quick-link-copy">
                 <strong>Temple Remedy</strong>
                 <small>Explain your concern and request a guided remedy</small>
               </span>
-              <button type="button" className="quick-link-action" onClick={handleTempleRemedyClick}>Get In</button>
+              <button type="button" className="quick-link-action" onClick={handleTempleRemedyClick}>Find My Remedy <span aria-hidden="true">→</span></button>
             </article>
 
-            <article className="home-quick-link">
-              <img src={callIcon} alt="" />
+            <article className="home-quick-link service-consult">
+              <div className="service-artwork"><img src={callIcon} alt="" /></div>
               <span className="quick-link-copy">
                 <strong>Talk to Astrologer</strong>
                 <small>Connect directly for personal guidance</small>
               </span>
-              <button type="button" className="quick-link-action" onClick={handleTalkToAstrologerClick}>Get In</button>
+              <button type="button" className="quick-link-action" onClick={handleTalkToAstrologerClick}>Connect Now <span aria-hidden="true">→</span></button>
             </article>
           </section>
 
@@ -496,7 +508,7 @@ function HomePage() {
           </footer>
           </div>
         </div>
-        <PrimaryNav />
+
 
         {isPastPredictionOpen ? (
           <PastPredictionPage forceModal onClose={() => setIsPastPredictionOpen(false)} />
@@ -561,6 +573,20 @@ function HomePage() {
             if (shouldReturnToAccount) navigate('/account')
           }}
           onRequireLogin={handleTalkLoginProceed}
+        />
+
+        <MusicAnnouncement
+          homepageReady={homepageReady}
+          blocked={
+            Boolean(backgroundLocation) ||
+            isPastPredictionOpen ||
+            isFuturePurchaseOpen ||
+            isTempleRemedyOpen ||
+            isTempleLoginPromptOpen ||
+            isTalkToAstrologerOpen ||
+            isQuerySubmitting ||
+            isQueryThanks
+          }
         />
       </section>
       <footer className="home-legal-footer" aria-label="Legal footer">

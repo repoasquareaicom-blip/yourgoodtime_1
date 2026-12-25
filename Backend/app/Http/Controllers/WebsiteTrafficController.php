@@ -13,6 +13,7 @@ use Throwable;
 class WebsiteTrafficController extends Controller
 {
     public const TIMEZONE = 'Asia/Kolkata';
+    public const ADMIN_SIGN_IN = 'admin_sign_in';
 
     private const RATE_LIMIT_KEY = 'website-traffic:page-views';
     private const RATE_LIMIT_PER_MINUTE = 1200;
@@ -36,8 +37,15 @@ class WebsiteTrafficController extends Controller
             return response()->noContent(413);
         }
         $data = json_decode($payload, true);
-        if (! is_array($data) || count($data) !== 1 || ! is_string($data['page'] ?? null)
-            || ! array_key_exists($data['page'], config('website_traffic.pages'))) {
+        if (! is_array($data) || count($data) !== 1 || ! is_string($data['page'] ?? null)) {
+            return response()->noContent(422);
+        }
+
+        if ($data['page'] === self::ADMIN_SIGN_IN) {
+            return response()->noContent();
+        }
+
+        if (! array_key_exists($data['page'], config('website_traffic.pages'))) {
             return response()->noContent(422);
         }
 
@@ -56,10 +64,11 @@ class WebsiteTrafficController extends Controller
             DB::table('website_traffic_stats')->upsert([
                 'visit_date' => $now->toDateString(),
                 'visit_hour' => $now->hour,
+                'visit_minute' => $now->minute,
                 'page_name' => $data['page'],
                 'device_category' => $this->deviceCategory($agent),
                 'page_views' => 1,
-            ], ['visit_date', 'visit_hour', 'page_name', 'device_category'], ['page_views' => DB::raw('page_views + 1')]);
+            ], ['visit_date', 'visit_hour', 'visit_minute', 'page_name', 'device_category'], ['page_views' => DB::raw('page_views + 1')]);
         } catch (Throwable) {
             Log::error('Website traffic counter unavailable.');
 

@@ -108,6 +108,8 @@ export default function AdminPromotionsPage() {
             <Link to="/admin">Admin home</Link>
             <Link to="/admin/email">Email</Link>
             <Link to="/admin/promotions" aria-current="page">Promotions</Link>
+        <Link to="/admin/music">Music Management</Link>
+        <Link to="/admin/raga-recommendations">Raga Recommendation Lab</Link>
           </nav>
         </div>
       </header>

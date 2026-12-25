@@ -5,12 +5,12 @@ import { createWebsitePageTracker } from '../../utils/websiteTraffic'
 
 const trackPage = createWebsitePageTracker((...args) => fetch(...args), config.apiUrl)
 
-export default function WebsiteTraffic() {
+export default function WebsiteTraffic({ customer = false }) {
   const { pathname } = useLocation()
 
   useEffect(() => {
-    void trackPage(pathname)
-  }, [pathname])
+    void trackPage(pathname, customer)
+  }, [pathname, customer])
 
   return null
 }

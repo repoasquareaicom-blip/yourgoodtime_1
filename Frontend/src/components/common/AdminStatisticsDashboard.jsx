@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import MusicAnalytics from './MusicRetrievalTotals'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { adminEmailCohorts, fetchAdminEmailRecipients, fetchAdminStatistics, fetchRecentAdminPayments } from '../../services/adminService'
+import { adminEmailCohorts, fetchAdminEmailRecipients, fetchAdminStatistics, fetchAdminWebsiteTraffic, fetchRecentAdminPayments } from '../../services/adminService'
 import { formatCalendarDate } from '../../utils/birthDetails'
+import { trafficPeriods } from '../../utils/websiteTraffic'
+import { TodayPageTrafficTable, WebsiteTrafficTimeline } from './WebsiteTrafficChart'
 import './AdminStatisticsDashboard.css'
 
 const series = [
@@ -39,10 +42,12 @@ const fullDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZon
 const monthDate = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric', timeZone })
 const hourDate = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', timeZone })
 const paymentDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone })
-const unsentRecipients = { cohort: 'unsent', summary: 1 }
-const recentRecipients = { cohort: 'recent', summary: 1 }
 const birthdaysToday = { cohort: 'birthdays-today' }
 const birthdaysTomorrow = { cohort: 'birthdays-tomorrow' }
+const customerEmailSummary = { cohort: 'recent', summary: 1, limit: 1 }
+const emailFollowUpCohorts = new Set(['unsent', 'today-unsent', 'birthdays-today'])
+const websiteToday = { period: 'today' }
+const recentUserLimits = [10, 25, 100]
 
 function reportDate(value) {
   return new Date(value.length === 10 ? `${value}T00:00:00+05:30` : `${value.replace(' ', 'T')}+05:30`)
@@ -89,7 +94,7 @@ function ReportStatus({ error, retry, loading }) {
   ) : <p className="admin-statistics-status" role="status">{loading}</p>
 }
 
-const plot = { left: 50, right: 20, top: 28, bottom: 35 }
+const plot = { left: 42, right: 16, top: 20, bottom: 26 }
 
 function xPosition(index, length, width) {
   const usable = width - plot.left - plot.right
@@ -143,7 +148,7 @@ function ActivityChart({ points, unit }) {
       for (let tick = 0; tick <= intervals; tick++) {
         const index = intervals ? Math.round(tick * (points.length - 1) / intervals) : 0
         ctx.textAlign = intervals && tick === intervals ? 'right' : tick === 0 && intervals ? 'left' : 'center'
-        ctx.fillText(pointLabel(points[index].date, unit), xPosition(index, points.length, width), baseline + 11)
+        ctx.fillText(pointLabel(points[index].date, unit), xPosition(index, points.length, width), baseline + 8)
       }
 
       const marker = xPosition(selected, points.length, width)
@@ -309,38 +314,59 @@ function RecentPayments() {
   )
 }
 
-function RecentUsers() {
-  const [showAll, setShowAll] = useState(false)
-  const report = useReport(fetchAdminEmailRecipients, showAll ? recentRecipients : unsentRecipients)
+function CustomerEmail() {
+  const summary = useReport(fetchAdminEmailRecipients, customerEmailSummary)
   const today = useReport(fetchAdminEmailRecipients, birthdaysToday)
   const tomorrow = useReport(fetchAdminEmailRecipients, birthdaysTomorrow)
   const totals = {
-    ...report.data?.counts,
+    ...summary.data?.counts,
     'birthdays-today': today.data?.recipients.total,
     'birthdays-tomorrow': tomorrow.data?.recipients.total,
   }
+
+  return (
+    <section className="admin-statistics-card admin-statistics-email-followups" aria-labelledby="customer-email-heading">
+      <h2 id="customer-email-heading">Customer email</h2>
+      <div className="admin-statistics-email-counters">
+        {Object.entries(adminEmailCohorts).map(([cohort, label]) => {
+          const total = totals[cohort]
+          return (
+            <Link key={cohort} to={`/admin/email?cohort=${cohort}`} data-pending={emailFollowUpCohorts.has(cohort) && total > 0}>
+              <span>{label}</span>
+              <strong>{total == null ? '—' : count.format(total)}</strong>
+            </Link>
+          )
+        })}
+      </div>
+      {summary.error && <ReportStatus {...summary} error="Unable to load email counts." />}
+      {today.error && <ReportStatus {...today} error="Unable to load today's birthdays." />}
+      {tomorrow.error && <ReportStatus {...tomorrow} error="Unable to load tomorrow's birthdays." />}
+    </section>
+  )
+}
+
+function RecentUsers() {
+  const [limit, setLimit] = useState(10)
+  const request = useMemo(() => ({ cohort: 'recent', limit }), [limit])
+  const report = useReport(fetchAdminEmailRecipients, request)
   const users = report.data?.recipients.data
 
   return (
     <section className="admin-statistics-card">
       <div className="admin-statistics-heading">
-        <h2>Recently registered users</h2>
-        <button type="button" aria-pressed={showAll} onClick={() => setShowAll(!showAll)}>
-          {showAll ? 'Show email unsent' : 'Show all recent users'}
-        </button>
+        <div>
+          <h2>Recent users</h2>
+          {report.data && <p>Showing {count.format(users.length)} of {count.format(report.data.recipients.total)} registered users</p>}
+        </div>
+        <label className="admin-statistics-rows">
+          Rows
+          <select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
+            {recentUserLimits.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
       </div>
-      <div className="admin-statistics-email-counters">
-        {Object.entries(adminEmailCohorts).map(([cohort, label]) => (
-          <Link key={cohort} to={`/admin/email?cohort=${cohort}`}>
-            <span>{label}</span>
-            <strong>{totals[cohort] == null ? '—' : count.format(totals[cohort])}</strong>
-          </Link>
-        ))}
-      </div>
-      {today.error && <ReportStatus {...today} error="Unable to load today's birthdays." />}
-      {tomorrow.error && <ReportStatus {...tomorrow} error="Unable to load tomorrow's birthdays." />}
       {users?.length ? (
-        <div className="admin-statistics-table-wrap">
+        <div className="admin-statistics-table-wrap admin-statistics-recent-users" role="region" aria-label="Recent users table" tabIndex={0}>
           <table>
             <thead><tr><th scope="col">User</th><th scope="col">Date of birth</th><th scope="col">Registered (IST)</th><th scope="col">Email status</th><th scope="col">Action</th></tr></thead>
             <tbody>
@@ -359,62 +385,208 @@ function RecentUsers() {
             </tbody>
           </table>
         </div>
-      ) : users ? <p className="admin-statistics-status">{showAll ? 'No registered users yet.' : 'No registered users with email unsent.'}</p> : <ReportStatus {...report} loading="Loading recent users…" />}
+      ) : users ? <p className="admin-statistics-status">No registered users yet.</p> : <ReportStatus {...report} loading="Loading recent users…" />}
     </section>
   )
 }
 
-export default function AdminStatisticsDashboard() {
+function DashboardTotals({ activity, activityScope, traffic }) {
+  return (
+    <div className="admin-statistics-kpi-scroll" role="region" aria-label="Dashboard totals" tabIndex={0}>
+      <dl className="admin-statistics-totals">
+        {series.map(({ key, label, color }) => (
+          <div key={key} style={{ '--kpi-color': color }}>
+            <dt>{label}</dt>
+            <dd>{activity ? count.format(activity.totals[key]) : '—'}</dd>
+            <dd className="admin-statistics-kpi-scope">{activityScope}</dd>
+          </div>
+        ))}
+        <div style={{ '--kpi-color': '#166d59' }}>
+          <dt><Link to="/admin/website-analytics">Website page views</Link></dt>
+          <dd>{traffic ? count.format(traffic.page_views) : '—'}</dd>
+          <dd className="admin-statistics-kpi-scope">Today · IST</dd>
+        </div>
+      </dl>
+    </div>
+  )
+}
+
+function WebsiteTrafficReport({ today }) {
+  const [period, setPeriod] = useState('last7')
+  const [dates, setDates] = useState({ from: '', to: '' })
+  const [filters, setFilters] = useState({ period })
+  const report = useReport(fetchAdminWebsiteTraffic, filters)
+  const data = report.data
+  const awaitingDates = period === 'custom' && filters.period !== 'custom'
+  const controls = (
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      if (period === 'custom') setFilters({ period, ...dates })
+    }}>
+      <select aria-label="Website traffic period" value={period} onChange={(event) => {
+        const next = event.target.value
+        setPeriod(next)
+        if (next !== 'custom') setFilters({ period: next })
+      }}>
+        {trafficPeriods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+      {period === 'custom' && <>
+        <label>From<input type="date" value={dates.from} max={dates.to || today} required
+          onChange={(event) => setDates({ ...dates, from: event.target.value })} /></label>
+        <label>To<input type="date" value={dates.to} min={dates.from || undefined} max={today} required
+          onChange={(event) => setDates({ ...dates, to: event.target.value })} /></label>
+        <button type="submit">Apply dates</button>
+      </>}
+    </form>
+  )
+
+  return (
+    <section className="admin-statistics-card">
+      <div className="admin-statistics-heading admin-statistics-chart-heading">
+        <div>
+          <h2>Website traffic</h2>
+          {!awaitingDates && data && <p>{count.format(data.page_views)} page views · {count.format(data.registrations)} registered users · IST</p>}
+        </div>
+        {controls}
+      </div>
+      {awaitingDates ? <p role="status">Choose a start and end date.</p> : data ? (
+        <WebsiteTrafficTimeline className="admin-statistics-traffic-chart" title="Website traffic chart"
+          showHeading={false} data={data} period={filters.period} />
+      ) : <ReportStatus {...report} loading="Loading website traffic…" />}
+    </section>
+  )
+}
+
+function TodaysWebsitePages({ report }) {
+  const pages = report.data?.pages
+  return (
+    <section className="admin-statistics-card">
+      <div className="admin-statistics-heading">
+        <div>
+          <h2>Today’s page views by page</h2>
+          {report.data && <p>{fullDate.format(reportDate(report.data.today))} · IST</p>}
+        </div>
+        <Link className="admin-statistics-link" to="/admin/website-analytics">Website Analytics →</Link>
+      </div>
+      {!pages ? <ReportStatus {...report} loading="Loading today’s page views…" /> : pages.length ? (
+        <TodayPageTrafficTable pages={pages} rasiDate={report.data.today} />
+      ) : <p className="admin-statistics-status">No page views recorded today.</p>}
+    </section>
+  )
+}
+
+function RatingAnalytics({ ratings, status }) {
+  const services = [
+    ['past', 'Past predictions'],
+    ['future', 'Future predictions'],
+    ['temple_remedy', 'Temple remedies'],
+  ]
+  const overall = ratings?.overall
+
+  return (
+    <section className="admin-statistics-card admin-statistics-ratings">
+      <div className="admin-statistics-heading">
+        <div>
+          <h2>Rating analytics</h2>
+          <p>All time</p>
+        </div>
+        {overall?.count > 0 && (
+          <p><strong>{overall.average.toFixed(1)} / 5</strong> · {count.format(overall.count)} {overall.count === 1 ? 'rating' : 'ratings'}</p>
+        )}
+      </div>
+      {overall?.count > 0 ? (
+        <>
+          <table>
+            <thead><tr><th scope="col">Service</th><th scope="col">Average</th><th scope="col">Ratings</th></tr></thead>
+            <tbody>
+              {services.map(([key, label]) => (
+                <tr key={key}>
+                  <th scope="row">{label}</th>
+                  <td>{ratings[key].average == null ? '—' : `${ratings[key].average.toFixed(1)} / 5`}</td>
+                  <td>{count.format(ratings[key].count)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {ratings.distribution && (
+            <dl className="admin-statistics-rating-distribution" aria-label="Ratings by star">
+              {[5, 4, 3, 2, 1].map((stars) => {
+                const total = ratings.distribution[stars - 1]
+                return (
+                  <div key={stars}>
+                    <dt>{stars} {stars === 1 ? 'star' : 'stars'}</dt>
+                    <dd>
+                      <div className="admin-statistics-track" aria-hidden="true">
+                        <span style={{ width: `${total / overall.count * 100}%` }} />
+                      </div>
+                      <strong>{count.format(total)}</strong>
+                    </dd>
+                  </div>
+                )
+              })}
+            </dl>
+          )}
+        </>
+      ) : (
+        <p className="admin-statistics-status" role="status">
+          {overall ? 'No ratings received yet.' : status === 'loading' ? 'Loading ratings…' : 'Unable to load ratings.'}
+        </p>
+      )}
+    </section>
+  )
+}
+
+export default function AdminStatisticsDashboard({ ratings, overviewStatus }) {
   const [period, setPeriod] = useState('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [filters, setFilters] = useState({ period: 'all' })
   const report = useReport(fetchAdminStatistics, filters)
+  const trafficToday = useReport(fetchAdminWebsiteTraffic, websiteToday)
   const data = report.data
+  const activityScope = periods.find(([value]) => value === filters.period)[1]
 
   return (
     <div className="admin-statistics">
-      <RecentUsers />
-      <section className="admin-statistics-card">
-        <div className="admin-statistics-heading">
-          <div>
-            <h2>Activity</h2>
-            {data ? <p>{fullDate.format(reportDate(data.from))} – {fullDate.format(reportDate(data.to))} · IST</p> : null}
-          </div>
-          <form onSubmit={(event) => {
-            event.preventDefault()
-            setFilters({ period: 'custom', from, to })
-          }}>
-            <label>Date range
-              <select value={period} onChange={(event) => {
+      <DashboardTotals activity={data} activityScope={activityScope} traffic={trafficToday.data} />
+      <CustomerEmail />
+      <div className="admin-statistics-grid admin-statistics-chart-row">
+        <section className="admin-statistics-card">
+          <div className="admin-statistics-heading admin-statistics-chart-heading">
+            <div>
+              <h2>Service activity</h2>
+              {data ? <p>{fullDate.format(reportDate(data.from))} – {fullDate.format(reportDate(data.to))} · IST</p> : null}
+            </div>
+            <form onSubmit={(event) => {
+              event.preventDefault()
+              setFilters({ period: 'custom', from, to })
+            }}>
+              <select aria-label="Service activity date range" value={period} onChange={(event) => {
                 const next = event.target.value
                 setPeriod(next)
                 if (next !== 'custom') setFilters({ period: next })
               }}>
                 {periods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
-            </label>
-            {period === 'custom' ? <>
-              <label>From<input type="date" value={from} max={to || undefined} required onChange={(event) => setFrom(event.target.value)} /></label>
-              <label>To<input type="date" value={to} min={from || undefined} required onChange={(event) => setTo(event.target.value)} /></label>
-              <button type="submit">Apply</button>
-            </> : null}
-          </form>
-        </div>
+              {period === 'custom' ? <>
+                <label>From<input type="date" value={from} max={to || undefined} required onChange={(event) => setFrom(event.target.value)} /></label>
+                <label>To<input type="date" value={to} min={from || undefined} required onChange={(event) => setTo(event.target.value)} /></label>
+                <button type="submit">Apply</button>
+              </> : null}
+            </form>
+          </div>
 
-        {data ? <>
-          <dl className="admin-statistics-totals">
-            {series.map(({ key, label, color }) => (
-              <div key={key}>
-                <dt><span style={{ background: color }} aria-hidden="true" />{label}</dt>
-                <dd>{count.format(data.totals[key])}</dd>
-              </div>
-            ))}
-          </dl>
-          {Object.values(data.totals).some(Boolean) ? <ActivityChart points={data.points} unit={data.unit} /> : <p className="admin-statistics-status">No activity in this period.</p>}
-        </> : <ReportStatus {...report} loading="Loading activity…" />}
-      </section>
-      <AgeStatistics values={data?.demographics.age} total={data?.totals.registrations} />
+          {data ? <ActivityChart key={`${data.from}:${data.to}:${data.unit}`} points={data.points} unit={data.unit} /> : <ReportStatus {...report} loading="Loading activity…" />}
+        </section>
+        <RatingAnalytics ratings={ratings} status={overviewStatus} />
+        <WebsiteTrafficReport today={trafficToday.data?.today} />
+      </div>
+      <MusicAnalytics />
+      <div className="admin-statistics-grid admin-statistics-details-row">
+        <TodaysWebsitePages report={trafficToday} />
+        <AgeStatistics values={data?.demographics.age} total={data?.totals.registrations} />
+      </div>
+      <RecentUsers />
       <RecentPayments />
     </div>
   )

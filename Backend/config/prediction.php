@@ -121,6 +121,7 @@ return [
         ],
 
         'nakshatras' => [
+            'mrigshira' => 'Mrigasira',
             'revati' => 'Revathi',
             'ashwini' => 'Aswini',
             'kritika' => 'Krittika',
